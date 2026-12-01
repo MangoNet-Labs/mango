@@ -30,6 +30,9 @@ use crate::{
 use std::sync::Arc;
 use tracing::{error, info, warn};
 
+#[cfg(test)]
+mod reliability_tests;
+
 pub const CHANNEL_SIZE: usize = 1000;
 
 // delay schedule: at most 16 times including the initial attempt
@@ -38,7 +41,7 @@ pub const MAX_SIGNING_ATTEMPTS: u64 = 16;
 pub const MAX_EXECUTION_ATTEMPTS: u64 = 16;
 
 async fn delay(attempt_times: u64) {
-    let delay_ms = 100 * (2 ^ attempt_times);
+    let delay_ms = 100_u64 * (1 << attempt_times.min(14));
     tokio::time::sleep(tokio::time::Duration::from_millis(delay_ms)).await;
 }
 
@@ -249,7 +252,7 @@ where
             Err(e) => {
                 warn!("Failed to collect sigs for bridge action: {:?}", e);
 
-                if attempt_times >= MAX_SIGNING_ATTEMPTS {
+                if attempt_times >= MAX_SIGNING_ATTEMPTS - 1 {
                     error!("Manual intervention is required. Failed to collect sigs for bridge action after {MAX_SIGNING_ATTEMPTS} attempts: {:?}", e);
                     return;
                 }
@@ -289,7 +292,7 @@ where
             let action = certificate.data();
             // If the action is already processed, skip it.
             if Self::handle_already_processed_action_maybe(&mgo_client, action, &store).await {
-                return;
+                continue;
             }
 
             // TODO check gas coin balance here. If gas balance too low, do not proceed.
@@ -336,7 +339,7 @@ where
                     spawn_logged_monitored_task!(async move {
                         // TODO: metrics + alerts
                         // If it fails for too many times, log and ask for manual intervention.
-                        if attempt_times >= MAX_EXECUTION_ATTEMPTS {
+                        if attempt_times >= MAX_EXECUTION_ATTEMPTS - 1 {
                             error!("Manual intervention is required. Failed to collect execute transaction for bridge action after {MAX_EXECUTION_ATTEMPTS} attempts: {:?}", err);
                             return;
                         }
@@ -377,7 +380,6 @@ where
                 // should not be due to other reasons.
                 // This means manual intervention is needed. So we do not push them back to
                 // the execution queue because retries are mostly likely going to fail anyway.
-                // After human examination, the node should be restarted and fetch them from WAL.
 
                 // TODO metrics + alerts
                 error!(?tx_digest, "Manual intervention is needed. Mgo transaction executed and failed with error: {error:?}");
@@ -599,8 +601,17 @@ mod tests {
             true,
         );
 
-        // Give it 1 second to retry and succeed
-        tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
+        tokio::time::timeout(tokio::time::Duration::from_secs(10), async {
+            while store
+                .get_all_pending_actions()
+                .unwrap()
+                .contains_key(&action.digest())
+            {
+                tokio::time::sleep(tokio::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
         // The action is successful and should be removed from WAL now
         assert!(!store
             .get_all_pending_actions()

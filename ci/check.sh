@@ -25,8 +25,11 @@ case "${1:-}" in
     cargo test --locked --jobs 1 -p mgo-graphql-rpc --lib config::tests:: -- --nocapture
     cargo test --locked --jobs 1 -p mgo-graphql-rpc --test config_cli
     ;;
+  bridge-regressions)
+    cargo test --locked --jobs 1 -p mgo-bridge --all-targets -- --test-threads=1
+    ;;
   *)
-    printf 'Usage: %s {quick [base-sha]|rpc-regressions|rpc-config}\n' "$0" >&2
+    printf 'Usage: %s {quick [base-sha]|rpc-regressions|rpc-config|bridge-regressions}\n' "$0" >&2
     exit 2
     ;;
 esac

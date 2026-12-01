@@ -49,6 +49,7 @@ lru.workspace = true
 shared-crypto.workspace = true
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 mgo-types = { workspace = true, features = ["test-utils"] }
 mgo-json-rpc-types = { workspace = true, features = ["test-utils"] }
 mgo-config.workspace = true
