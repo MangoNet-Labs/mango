@@ -29,8 +29,15 @@ impl ProtocolVersion {
 
     pub const MAX: Self = Self(MAX_PROTOCOL_VERSION);
 
-    #[cfg(not(msim))]
+    #[cfg(all(not(msim), not(feature = "mldsa65-poc")))]
     const MAX_ALLOWED: Self = Self::MAX;
+
+    #[cfg(all(not(msim), feature = "mldsa65-poc"))]
+    const MAX_ALLOWED: Self = Self::LOCAL_MLDSA65_V1;
+
+    /// Version used by the isolated WP10 rehearsal. Not a public allocation.
+    #[cfg(all(not(msim), feature = "mldsa65-poc"))]
+    pub const LOCAL_MLDSA65_V1: Self = Self(5);
 
     // We create one additional "fake" version in simulator builds so that we can test upgrades.
     #[cfg(msim)]
@@ -354,6 +361,14 @@ pub struct ProtocolConfig {
     pub version: ProtocolVersion,
 
     feature_flags: FeatureFlags,
+
+    #[cfg(feature = "mldsa65-poc")]
+    #[serde(skip_serializing_if = "is_false")]
+    mldsa65_auth: bool,
+
+    #[cfg(feature = "mldsa65-poc")]
+    #[serde(skip_serializing_if = "is_false")]
+    mldsa65_v1_auth: bool,
 
     // ==== Transaction input limits ====
     /// Maximum serialized size of a transaction (in bytes).
@@ -841,6 +856,28 @@ pub struct ProtocolConfig {
 
 // feature flags
 impl ProtocolConfig {
+    pub fn mldsa65_auth(&self) -> bool {
+        #[cfg(feature = "mldsa65-poc")]
+        {
+            self.mldsa65_auth
+        }
+        #[cfg(not(feature = "mldsa65-poc"))]
+        {
+            false
+        }
+    }
+
+    pub fn mldsa65_v1_auth(&self) -> bool {
+        #[cfg(feature = "mldsa65-poc")]
+        {
+            self.mldsa65_v1_auth
+        }
+        #[cfg(not(feature = "mldsa65-poc"))]
+        {
+            false
+        }
+    }
+
     // Add checks for feature flag support here, e.g.:
     // pub fn check_new_protocol_feature_supported(&self) -> Result<(), Error> {
     //     if self.feature_flags.new_protocol_feature_supported {
@@ -1170,6 +1207,11 @@ impl ProtocolConfig {
 
             // All flags are disabled in V1
             feature_flags: Default::default(),
+
+            #[cfg(feature = "mldsa65-poc")]
+            mldsa65_auth: false,
+            #[cfg(feature = "mldsa65-poc")]
+            mldsa65_v1_auth: false,
 
             max_tx_size_bytes: Some(128 * 1024),
             // We need this number to be at least 100x less than `max_serialized_tx_effects_size_bytes`otherwise effects can be huge
@@ -1630,6 +1672,15 @@ impl ProtocolConfig {
                     cfg.consensus_max_transactions_in_block_bytes = Some(6 * 1_024 * 1024);
                 }
                 3 => {}
+                #[cfg(all(feature = "mldsa65-poc", not(msim)))]
+                4 => {
+                    cfg.mldsa65_auth = chain == Chain::Unknown;
+                }
+                #[cfg(all(feature = "mldsa65-poc", not(msim)))]
+                5 => {
+                    cfg.mldsa65_auth = false;
+                    cfg.mldsa65_v1_auth = chain == Chain::Unknown;
+                }
                 _ => panic!("unsupported version {:?}", version),
             }
         }
@@ -1802,10 +1853,89 @@ macro_rules! check_limit_by_meter {
     }};
 }
 
+#[cfg(all(test, feature = "mldsa65-poc", msim))]
+mod mldsa65_msim_tests {
+    use super::*;
+
+    #[test]
+    fn mldsa65_does_not_repurpose_the_simulator_version() {
+        let previous = ProtocolConfig::get_for_version(ProtocolVersion::MAX, Chain::Unknown);
+        for chain in [Chain::Unknown, Chain::Mainnet, Chain::Testnet] {
+            let simulated = ProtocolConfig::get_for_version(ProtocolVersion::MAX_ALLOWED, chain);
+            assert_eq!(simulated.version.as_u64(), 4);
+            assert_eq!(
+                simulated.base_tx_cost_fixed(),
+                previous.base_tx_cost_fixed() + 1000
+            );
+            assert!(!simulated.mldsa65_auth());
+            assert!(!simulated.mldsa65_v1_auth());
+        }
+    }
+}
+
 #[cfg(all(test, not(msim)))]
 mod test {
     use super::*;
     use insta::assert_yaml_snapshot;
+
+    #[test]
+    fn mldsa65_keeps_historical_protocols_and_default_support_unchanged() {
+        assert_eq!(ProtocolVersion::MAX.as_u64(), 3);
+        assert_eq!(SupportedProtocolVersions::SYSTEM_DEFAULT.min.as_u64(), 1);
+        assert_eq!(SupportedProtocolVersions::SYSTEM_DEFAULT.max.as_u64(), 3);
+        assert!(!SupportedProtocolVersions::SYSTEM_DEFAULT.is_version_supported(4.into()));
+        for chain in [Chain::Unknown, Chain::Mainnet, Chain::Testnet] {
+            for version in 1..=3 {
+                let config = ProtocolConfig::get_for_version(version.into(), chain);
+                assert!(!config.mldsa65_auth());
+                assert!(!config.mldsa65_v1_auth());
+                assert!(!config.feature_map().contains_key("mldsa65_auth"));
+            }
+        }
+    }
+
+    #[cfg(not(feature = "mldsa65-poc"))]
+    #[test]
+    fn mldsa65_experimental_protocol_is_unavailable_without_feature() {
+        for chain in [Chain::Unknown, Chain::Mainnet, Chain::Testnet] {
+            assert!(ProtocolConfig::get_for_version_if_supported(4.into(), chain).is_none());
+            assert!(ProtocolConfig::get_for_version_if_supported(5.into(), chain).is_none());
+        }
+    }
+
+    #[cfg(feature = "mldsa65-poc")]
+    #[test]
+    fn mldsa65_requires_explicit_v4_on_an_unknown_chain() {
+        for chain in [Chain::Unknown, Chain::Mainnet, Chain::Testnet] {
+            let expected = chain == Chain::Unknown;
+            let config = ProtocolConfig::get_for_version(4.into(), chain);
+            assert_eq!(config.mldsa65_auth(), expected);
+            assert_eq!(config.version.as_u64(), 4);
+            assert_eq!(
+                ProtocolConfig::get_for_version_if_supported(4.into(), chain)
+                    .unwrap()
+                    .mldsa65_auth(),
+                expected
+            );
+            assert!(!config.feature_map().contains_key("mldsa65_auth"));
+        }
+        assert!(SupportedProtocolVersions::new_for_testing(1, 4).is_version_supported(4.into()));
+    }
+
+    #[cfg(feature = "mldsa65-poc")]
+    #[test]
+    fn mldsa65_v1_requires_local_v5_and_preserves_v4_behavior() {
+        let v5 = ProtocolVersion::LOCAL_MLDSA65_V1;
+        assert!(!SupportedProtocolVersions::SYSTEM_DEFAULT.is_version_supported(v5));
+        for chain in [Chain::Unknown, Chain::Mainnet, Chain::Testnet] {
+            let v4_config = ProtocolConfig::get_for_version(4.into(), chain);
+            assert_eq!(v4_config.mldsa65_auth(), chain == Chain::Unknown);
+            assert!(!v4_config.mldsa65_v1_auth());
+            let v5_config = ProtocolConfig::get_for_version(v5, chain);
+            assert!(!v5_config.mldsa65_auth());
+            assert_eq!(v5_config.mldsa65_v1_auth(), chain == Chain::Unknown);
+        }
+    }
 
     #[test]
     fn snapshot_tests() {

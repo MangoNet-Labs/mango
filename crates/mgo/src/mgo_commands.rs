@@ -42,6 +42,15 @@ use tracing::info;
 #[derive(Parser)]
 #[clap(rename_all = "kebab-case")]
 pub enum MgoCommand {
+    #[cfg(feature = "mldsa65-poc")]
+    #[clap(
+        name = "mldsa65-poc",
+        about = "Experimental offline ML-DSA-65 tools; network support requires the local PoC protocol"
+    )]
+    Mldsa65Poc {
+        #[clap(subcommand)]
+        cmd: crate::mldsa65_poc::Mldsa65PocCommand,
+    },
     /// Start mgo network.
     #[clap(name = "start")]
     Start {
@@ -161,6 +170,8 @@ impl MgoCommand {
     pub async fn execute(self) -> Result<(), anyhow::Error> {
         move_package::package_hooks::register_package_hooks(Box::new(MgoPackageHooks));
         match self {
+            #[cfg(feature = "mldsa65-poc")]
+            MgoCommand::Mldsa65Poc { cmd } => cmd.execute(),
             MgoCommand::Start {
                 config,
                 no_full_node,
@@ -264,6 +275,14 @@ impl MgoCommand {
                 json,
                 cmd,
             } => {
+                #[cfg(feature = "mldsa65-poc")]
+                let cmd = match cmd {
+                    KeyToolCommand::Pq { cmd } => {
+                        crate::keytool::CommandOutput::Pq(cmd.execute()?).print(!json);
+                        return Ok(());
+                    }
+                    cmd => cmd,
+                };
                 let keystore_path =
                     keystore_path.unwrap_or(mgo_config_dir()?.join(MGO_KEYSTORE_FILENAME));
                 let mut keystore = Keystore::from(FileBasedKeystore::new(&keystore_path)?);

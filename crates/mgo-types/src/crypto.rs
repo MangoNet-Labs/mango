@@ -1706,3 +1706,7 @@ impl FromStr for GenericSignature {
         Self::decode_base64(s).map_err(|e| eyre!("Fail to decode base64 {}", e.to_string()))
     }
 }
+
+#[cfg(test)]
+#[path = "unit_tests/classical_compatibility_tests.rs"]
+mod classical_compatibility_tests;

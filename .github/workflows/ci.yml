@@ -40,3 +40,30 @@ jobs:
             --env CARGO_INCREMENTAL=0 \
             --env 'RUSTFLAGS=-C link-arg=-Wl,--no-keep-memory' \
             mango-ci-toolchain bash -ec 'bash ci/check.sh rpc-regressions && bash ci/check.sh rpc-config'
+  pq-checks:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.MANGO_PQ_NIGHTLY == 'true')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        check: [pq-regressions, pq-default]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Build pinned toolchain image
+        run: docker build --tag mango-ci-toolchain ci
+      - name: Run locked PQ checks
+        env:
+          PQ_CHECK: ${{ matrix.check }}
+        run: |
+          docker run --rm --memory=12g --memory-swap=12g --cpus=4 \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/workspace" \
+            --workdir /workspace \
+            --env "PQ_CHECK=$PQ_CHECK" --env CARGO_BUILD_JOBS=1 \
+            --env CARGO_PROFILE_DEV_DEBUG=0 --env CARGO_PROFILE_TEST_DEBUG=0 \
+            --env CARGO_INCREMENTAL=0 \
+            --env 'RUSTFLAGS=-C link-arg=-Wl,--no-keep-memory' \
+            mango-ci-toolchain bash -ec 'rustc --version --verbose && cargo --version && bash ci/check.sh "$PQ_CHECK"'

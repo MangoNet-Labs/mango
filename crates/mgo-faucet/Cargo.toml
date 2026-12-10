@@ -44,7 +44,12 @@ async-recursion.workspace = true
 workspace-hack.workspace = true
 
 [dev-dependencies]
+mgo-protocol-config.workspace = true
+reqwest.workspace = true
 test-cluster.workspace = true
+
+[features]
+mldsa65-poc = ["mgo-sdk/mldsa65-poc", "test-cluster/mldsa65-poc"]
 
 [[bin]]
 name = "mgo-faucet"

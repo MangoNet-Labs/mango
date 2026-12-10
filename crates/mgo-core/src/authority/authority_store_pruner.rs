@@ -1140,3 +1140,6 @@ mod pprof_tests {
         Ok(())
     }
 }
+
+#[cfg(all(test, feature = "mldsa65-poc", not(msim)))]
+mod pq_archive_tests;

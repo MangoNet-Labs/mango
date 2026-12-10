@@ -67,6 +67,10 @@ pub struct ProtocolConfigResponse {
 
 impl From<ProtocolConfig> for ProtocolConfigResponse {
     fn from(config: ProtocolConfig) -> Self {
+        let mut feature_flags = config.feature_map();
+        if config.mldsa65_v1_auth() {
+            feature_flags.insert("mldsa65_v1_auth".to_owned(), true);
+        }
         ProtocolConfigResponse {
             protocol_version: config.version,
             attributes: config
@@ -76,7 +80,7 @@ impl From<ProtocolConfig> for ProtocolConfigResponse {
                 .collect(),
             min_supported_protocol_version: ProtocolVersion::MIN,
             max_supported_protocol_version: ProtocolVersion::MAX,
-            feature_flags: config.feature_map(),
+            feature_flags,
         }
     }
 }

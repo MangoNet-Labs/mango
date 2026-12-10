@@ -9,7 +9,13 @@ pub mod genesis_ceremony;
 pub mod genesis_inspector;
 pub mod key_identity;
 pub mod keytool;
-pub mod shell;
 pub mod mgo_commands;
+#[cfg(feature = "mldsa65-poc")]
+pub mod mldsa65_poc;
+#[cfg(feature = "mldsa65-poc")]
+pub mod pq_keytool;
+#[cfg(feature = "mldsa65-poc")]
+pub mod pq_migration;
+pub mod shell;
 pub mod validator_commands;
 pub mod zklogin_commands_util;

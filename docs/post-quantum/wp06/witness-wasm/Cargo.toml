@@ -1,0 +1,29 @@
+[package]
+name = "mango-v1-witness"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+disposable-signer = ["dep:zeroize"]
+encrypted-backup = ["disposable-signer", "dep:aes-gcm", "dep:scrypt", "dep:serde", "dep:bcs", "dep:anyhow"]
+
+[dependencies]
+fips204 = { version = "=0.5.0", default-features = false, features = ["ml-dsa-65"] }
+sha3 = { version = "=0.10.9", default-features = false }
+zeroize = { version = "=1.9.2", optional = true }
+aes-gcm = { version = "=0.10.1", default-features = false, features = ["aes", "alloc", "zeroize"], optional = true }
+scrypt = { version = "=0.10.0", default-features = false, optional = true }
+serde = { version = "=1.0.229", features = ["derive"], optional = true }
+bcs = { version = "=0.1.6", optional = true }
+anyhow = { version = "=1.0.71", optional = true }
+
+[profile.release]
+lto = true
+panic = "abort"
+strip = "debuginfo"

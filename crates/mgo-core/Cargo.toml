@@ -128,3 +128,4 @@ harness = false
 
 [features]
 test-utils = []
+mldsa65-poc = ["mgo-types/mldsa65-poc"]

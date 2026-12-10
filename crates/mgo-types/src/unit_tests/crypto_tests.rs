@@ -11,7 +11,7 @@ fn serde_keypair() {
     let encoded = skp.encode().unwrap();
     assert_eq!(
         encoded,
-        "mgoprivkey1qzdlfxn2qa2lj5uprl8pyhexs02sg2wrhdy7qaq50cqgnffw4c2477kg9h3"
+        "mgoprivkey1qzdlfxn2qa2lj5uprl8pyhexs02sg2wrhdy7qaq50cqgnffw4c247ly6a7w"
     );
     let decoded = MgoKeyPair::decode(&encoded).unwrap();
     assert_eq!(skp, decoded);

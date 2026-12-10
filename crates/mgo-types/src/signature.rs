@@ -3,9 +3,14 @@
 
 use crate::committee::EpochId;
 use crate::crypto::{
-    CompressedSignature, PublicKey, SignatureScheme, MgoSignature, ZkLoginAuthenticatorAsBytes,
+    CompressedSignature, MgoSignature, PublicKey, SignatureScheme, ZkLoginAuthenticatorAsBytes,
 };
+use crate::digests::ChainIdentifier;
 use crate::error::MgoError;
+#[cfg(feature = "mldsa65-poc")]
+use crate::mldsa65_authenticator::{Mldsa65Authenticator, MLDSA65_FLAG};
+#[cfg(feature = "mldsa65-poc")]
+use crate::mldsa65_v1_authenticator::{Mldsa65V1Authenticator, MLDSA65_V1_FLAG};
 use crate::multisig_legacy::MultiSigLegacy;
 use crate::zk_login_authenticator::ZkLoginAuthenticator;
 use crate::{base_types::MgoAddress, crypto::Signature, error::MgoResult, multisig::MultiSig};
@@ -32,6 +37,10 @@ pub struct VerifyParams {
     pub zk_login_env: ZkLoginEnv,
     pub verify_legacy_zklogin_address: bool,
     pub accept_zklogin_in_multisig: bool,
+    pub allow_mldsa65: bool,
+    /// The trusted full genesis identity when local V1 verification is enabled.
+    #[cfg(feature = "mldsa65-poc")]
+    pub mldsa65_v1_chain: Option<ChainIdentifier>,
 }
 
 impl VerifyParams {
@@ -48,6 +57,29 @@ impl VerifyParams {
             zk_login_env,
             verify_legacy_zklogin_address,
             accept_zklogin_in_multisig,
+            allow_mldsa65: false,
+            #[cfg(feature = "mldsa65-poc")]
+            mldsa65_v1_chain: None,
+        }
+    }
+
+    pub fn with_mldsa65(mut self, allow: bool) -> Self {
+        self.allow_mldsa65 = allow;
+        self
+    }
+
+    pub fn with_mldsa65_v1(self, chain: Option<ChainIdentifier>) -> Self {
+        #[cfg(feature = "mldsa65-poc")]
+        {
+            Self {
+                mldsa65_v1_chain: chain,
+                ..self
+            }
+        }
+        #[cfg(not(feature = "mldsa65-poc"))]
+        {
+            let _ = chain;
+            self
         }
     }
 }
@@ -103,9 +135,29 @@ pub enum GenericSignature {
     MultiSigLegacy,
     Signature,
     ZkLoginAuthenticator,
+    #[cfg(feature = "mldsa65-poc")]
+    Mldsa65Authenticator,
+    #[cfg(feature = "mldsa65-poc")]
+    Mldsa65V1Authenticator,
 }
 
 impl GenericSignature {
+    pub fn is_mldsa65(&self) -> bool {
+        #[cfg(feature = "mldsa65-poc")]
+        if matches!(self, Self::Mldsa65Authenticator(_)) {
+            return true;
+        }
+        false
+    }
+
+    pub fn is_mldsa65_v1(&self) -> bool {
+        #[cfg(feature = "mldsa65-poc")]
+        if matches!(self, Self::Mldsa65V1Authenticator(_)) {
+            return true;
+        }
+        false
+    }
+
     pub fn is_zklogin(&self) -> bool {
         matches!(self, GenericSignature::ZkLoginAuthenticator(_))
     }
@@ -204,6 +256,14 @@ impl GenericSignature {
 /// of [struct Multisig] i.e. `flag || bcs_bytes(Multisig)`.
 impl ToFromBytes for GenericSignature {
     fn from_bytes(bytes: &[u8]) -> Result<Self, FastCryptoError> {
+        #[cfg(feature = "mldsa65-poc")]
+        if bytes.first() == Some(&MLDSA65_FLAG) {
+            return Mldsa65Authenticator::from_bytes(bytes).map(Self::Mldsa65Authenticator);
+        }
+        #[cfg(feature = "mldsa65-poc")]
+        if bytes.first() == Some(&MLDSA65_V1_FLAG) {
+            return Mldsa65V1Authenticator::from_bytes(bytes).map(Self::Mldsa65V1Authenticator);
+        }
         match SignatureScheme::from_flag_byte(
             bytes.first().ok_or(FastCryptoError::InputTooShort(0))?,
         ) {
@@ -239,6 +299,10 @@ impl AsRef<[u8]> for GenericSignature {
             GenericSignature::MultiSigLegacy(s) => s.as_ref(),
             GenericSignature::Signature(s) => s.as_ref(),
             GenericSignature::ZkLoginAuthenticator(s) => s.as_ref(),
+            #[cfg(feature = "mldsa65-poc")]
+            GenericSignature::Mldsa65Authenticator(s) => s.as_ref(),
+            #[cfg(feature = "mldsa65-poc")]
+            GenericSignature::Mldsa65V1Authenticator(s) => s.as_ref(),
         }
     }
 }
@@ -303,5 +367,25 @@ impl AuthenticatorTrait for Signature {
         T: Serialize,
     {
         self.verify_secure(value, author, self.scheme())
+    }
+}
+
+#[cfg(all(test, not(feature = "mldsa65-poc")))]
+mod mldsa65_disabled_tests {
+    use super::*;
+
+    #[test]
+    fn mldsa65_flag_is_unavailable_in_normal_builds() {
+        let mut bytes = vec![0; 5262];
+        bytes[0] = 7;
+        assert!(GenericSignature::from_bytes(&bytes).is_err());
+        assert!(!VerifyParams::default().allow_mldsa65);
+    }
+
+    #[test]
+    fn mldsa65_v1_flag_is_unavailable_in_normal_builds() {
+        let mut bytes = vec![0; 5263];
+        bytes[..2].copy_from_slice(&[0xf1, 1]);
+        assert!(GenericSignature::from_bytes(&bytes).is_err());
     }
 }

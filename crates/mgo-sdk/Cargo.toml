@@ -21,6 +21,9 @@ tokio.workspace = true
 bcs.workspace = true
 thiserror.workspace = true
 reqwest.workspace = true
+# Unix-only journal reads need O_NOFOLLOW; enabled with the same feature
+# that gates the journal module, mirroring the keytool's optional libc.
+libc = { version = "=0.2.152", optional = true }
 
 mgo-json-rpc-api.workspace = true
 mgo-transaction-builder.workspace = true
@@ -34,6 +37,9 @@ tracing.workspace = true
 move-core-types.workspace = true
 fastcrypto.workspace = true
 workspace-hack.workspace = true
+
+[features]
+mldsa65-poc = ["mgo-types/mldsa65-poc", "dep:libc"]
 
 # NOTE: It's important to keep the above dependency list short.
 # This and the mgo-json-rpc-api crate are widely used to develop on Mgo and it's valuable

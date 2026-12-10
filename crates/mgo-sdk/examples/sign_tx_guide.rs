@@ -82,15 +82,15 @@ async fn main() -> Result<(), anyhow::Error> {
     // import a keypair from a Bech32 encoded 33-byte `flag || private key`.
     // this is the format of a private key exported from Mgo Wallet or mgo.keystore.
     let _skp_import_with_flag_0 = MgoKeyPair::decode(
-        "mgoprivkey1qzdlfxn2qa2lj5uprl8pyhexs02sg2wrhdy7qaq50cqgnffw4c2477kg9h3",
+        "mgoprivkey1qzdlfxn2qa2lj5uprl8pyhexs02sg2wrhdy7qaq50cqgnffw4c247ly6a7w",
     )
     .map_err(|_| anyhow!("Invalid Bech32"))?;
     let _skp_import_with_flag_1 = MgoKeyPair::decode(
-        "mgoprivkey1qqesr6xhua2dkt840v9yefely578q5ad90znnpmhhgpekfvwtxke6ef2xyg",
+        "mgoprivkey1qqesr6xhua2dkt840v9yefely578q5ad90znnpmhhgpekfvwtxke6cmc7dh",
     )
     .map_err(|_| anyhow!("Invalid Bech32"))?;
     let _skp_import_with_flag_2 = MgoKeyPair::decode(
-        "mgoprivkey1qprzkcs823gcrk7n4hy8pzhntdxakpqk32qwjg9f2wyc3myj78egvtw3ecr",
+        "mgoprivkey1qprzkcs823gcrk7n4hy8pzhntdxakpqk32qwjg9f2wyc3myj78egv2urp3u",
     )
     .map_err(|_| anyhow!("Invalid Bech32"))?;
 

@@ -44,9 +44,13 @@ telemetry-subscribers.workspace = true
 workspace-hack.workspace = true
 
 [dev-dependencies]
+mgo-protocol-config.workspace = true
 mgo-sdk.workspace = true
 mgo-move-build.workspace = true
 test-cluster.workspace = true
 tempfile.workspace = true
 rand.workspace = true
 reqwest.workspace = true
+
+[features]
+mldsa65-poc = ["mgo-node/mldsa65-poc", "mgo-sdk/mldsa65-poc", "test-cluster/mldsa65-poc"]

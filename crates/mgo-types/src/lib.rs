@@ -61,6 +61,10 @@ pub mod messages_grpc;
 pub mod messages_safe_client;
 pub mod metrics;
 pub mod mock_checkpoint_builder;
+#[cfg(feature = "mldsa65-poc")]
+pub mod mldsa65_authenticator;
+#[cfg(feature = "mldsa65-poc")]
+pub mod mldsa65_v1_authenticator;
 pub mod move_package;
 pub mod multisig;
 pub mod multisig_legacy;
