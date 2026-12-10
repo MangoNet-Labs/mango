@@ -21,7 +21,22 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::net::TcpListener;
-use std::os::unix::process::ExitStatusExt;
+/// Signal number reported by the OS for a finished child, when the platform
+/// exposes one. `ExitStatusExt` is Unix-only, so the signal assertion is
+/// isolated behind `#[cfg(unix)]` and every other target still builds.
+///
+/// Evidence scope: this harness is a local Unix-side tool. Its signal assertions
+/// are Unix-only and **must not** be used as evidence for a physical Windows node.
+#[cfg(unix)]
+fn exit_signal(status: &std::process::ExitStatus) -> Option<i32> {
+    use std::os::unix::process::ExitStatusExt;
+    status.signal()
+}
+
+#[cfg(not(unix))]
+fn exit_signal(_status: &std::process::ExitStatus) -> Option<i32> {
+    None
+}
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -415,7 +430,7 @@ fn run_client_blocking(label: &str, client: &Path, dir: &Path) -> ClientRun {
     ClientRun {
         label: label.to_string(),
         exit_code: out.status.code(),
-        signal: out.status.signal(),
+        signal: exit_signal(&out.status),
         killed: false,
         stdout: String::from_utf8_lossy(&out.stdout).to_string(),
         stderr: String::from_utf8_lossy(&out.stderr).to_string(),
@@ -443,7 +458,7 @@ fn run_client_kill_at_blocking(label: &str, client: &Path, dir: &Path, marker: &
     ClientRun {
         label: label.to_string(),
         exit_code: out.status.code(),
-        signal: out.status.signal(),
+        signal: exit_signal(&out.status),
         killed,
         stdout: String::from_utf8_lossy(&out.stdout).to_string(),
         stderr: String::from_utf8_lossy(&out.stderr).to_string(),

@@ -138,3 +138,7 @@ impl fmt::Display for DomainTaggedDigest {
         write!(f, "{}:{}", self.domain.label(), Hex::encode(self.bytes))
     }
 }
+
+#[cfg(test)]
+#[path = "unit_tests/hash_domain_tests.rs"]
+mod hash_domain_tests;

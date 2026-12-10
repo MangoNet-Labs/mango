@@ -51,7 +51,11 @@ pub mod gas;
 pub mod gas_coin;
 pub mod gas_model;
 pub mod governance;
-pub mod hash_domain;
+/// X1 hash-domain annotation-layer types (ruling 1A). Test-only: nothing in
+/// production references this module, so it is deliberately not part of the
+/// public API surface.
+#[cfg(test)]
+mod hash_domain;
 pub mod id;
 pub mod in_memory_storage;
 pub mod inner_temporary_store;
