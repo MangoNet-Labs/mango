@@ -16,4 +16,8 @@ mgo-types.workspace = true
 workspace-hack.workspace = true
 
 [dev-dependencies]
-tokio.workspace = true
+# For tests/checkpoint_summary_loopback.rs: build the served checkpoint summary
+# (roaring signers map) and compare whole-structure JSON equality.
+roaring.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
