@@ -1,0 +1,188 @@
+{
+  "schema": 1,
+  "description": "Final FIPS 204 ML-DSA-65 keyGen and external Pure sigGen/sigVer known-answer fixtures.",
+  "testDataNotice": "Seeds and expanded private keys are trusted public NIST test vectors, never production key material. Expanded private-key import is confined to tests; this fixture creates no application import API.",
+  "sources": {
+    "keygen": {
+      "fileName": "keygen.json",
+      "url": "https://raw.githubusercontent.com/usnistgov/ACVP-Server/65370b861b96efd30dfe0daae607bde26a78a5c8/gen-val/json-files/ML-DSA-keyGen-FIPS204/internalProjection.json",
+      "commit": "65370b861b96efd30dfe0daae607bde26a78a5c8",
+      "sha256": "2313cda283d8e7ebd196c04a211c30fd9c471f99ae7e1af844e75683071a4043",
+      "groups": [
+        {
+          "tgId": 2,
+          "tcIds": [
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50
+          ]
+        }
+      ]
+    },
+    "siggen": {
+      "fileName": "siggen.json",
+      "url": "https://raw.githubusercontent.com/usnistgov/ACVP-Server/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigGen-FIPS204/internalProjection.json",
+      "commit": "c719d09ba78c58c8a2083f0967c23fafb2e088bc",
+      "sha256": "ba88872cab864233a00a440bd8702fc6592ab28c46f556d608c82e36a6b0d3b6",
+      "groups": [
+        {
+          "tgId": 3,
+          "tcIds": [
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45
+          ]
+        },
+        {
+          "tgId": 15,
+          "tcIds": [
+            211,
+            212,
+            213,
+            214,
+            215,
+            216,
+            217,
+            218,
+            219,
+            220,
+            221,
+            222,
+            223,
+            224,
+            225
+          ]
+        }
+      ]
+    },
+    "sigver": {
+      "fileName": "sigver.json",
+      "url": "https://raw.githubusercontent.com/usnistgov/ACVP-Server/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigVer-FIPS204/internalProjection.json",
+      "commit": "c719d09ba78c58c8a2083f0967c23fafb2e088bc",
+      "sha256": "4854f7925098fab1a5d934ad9d18c7173588257fded326749977630d5fe9173a",
+      "groups": [
+        {
+          "tgId": 3,
+          "tcIds": [
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45
+          ]
+        }
+      ]
+    }
+  },
+  "selection": {
+    "parameterSet": "ML-DSA-65",
+    "signatureInterface": "external for siggen and sigver",
+    "preHash": "pure for siggen and sigver",
+    "externalMu": false,
+    "ordering": "Preserve each source testGroups order and each group tests order.",
+    "encoding": "Convert hexadecimal byte fields to standard padded Base64; preserve tgId, tcId, deterministic, testPassed and reason. Deterministic sigGen uses 32 zero rnd bytes; randomized sigGen preserves its supplied rnd."
+  },
+  "regeneration": {
+    "runtime": "Python 3 standard library; no network requests or additional packages.",
+    "instructions": "Download the three pinned source URLs into RAW_DIR using their fileName values, then run the command from this directory. Compare the output SHA-256 with fixtureSha256. The converter refuses unexpected source checksums and existing outputs.",
+    "command": "python3 -c 'import json; exec(\"\\n\".join(json.load(open(\"PROVENANCE.json\"))[\"regeneration\"][\"python\"]))' RAW_DIR vectors.generated.json",
+    "python": [
+      "import base64",
+      "import hashlib",
+      "import json",
+      "import sys",
+      "from pathlib import Path",
+      "",
+      "metadata = json.loads(Path(\"PROVENANCE.json\").read_text())",
+      "raw_directory, output = map(Path, sys.argv[1:])",
+      "if output.exists():",
+      "    raise SystemExit(\"Refusing to overwrite an existing output\")",
+      "",
+      "def encoded(hex_string):",
+      "    return base64.b64encode(bytes.fromhex(hex_string)).decode(\"ascii\")",
+      "",
+      "vectors = {\"schema\": 1, \"parameterSet\": \"ML-DSA-65\", \"encoding\": \"base64\"}",
+      "for kind, source in metadata[\"sources\"].items():",
+      "    raw = (raw_directory / source[\"fileName\"]).read_bytes()",
+      "    if hashlib.sha256(raw).hexdigest() != source[\"sha256\"]:",
+      "        raise SystemExit(\"Unexpected source checksum: \" + kind)",
+      "    selected = []",
+      "    for group in json.loads(raw)[\"testGroups\"]:",
+      "        if group[\"parameterSet\"] != \"ML-DSA-65\":",
+      "            continue",
+      "        if kind != \"keygen\" and not (",
+      "            group[\"signatureInterface\"] == \"external\"",
+      "            and group[\"preHash\"] == \"pure\"",
+      "            and not group[\"externalMu\"]",
+      "        ):",
+      "            continue",
+      "        for case in group[\"tests\"]:",
+      "            item = {\"tgId\": group[\"tgId\"], \"tcId\": case[\"tcId\"]}",
+      "            fields = (\"seed\", \"pk\", \"sk\") if kind == \"keygen\" else (",
+      "                (\"sk\", \"pk\", \"message\", \"context\", \"signature\") if kind == \"siggen\"",
+      "                else (\"pk\", \"message\", \"context\", \"signature\")",
+      "            )",
+      "            item.update({field: encoded(case[field]) for field in fields})",
+      "            if kind == \"siggen\":",
+      "                item[\"deterministic\"] = group[\"deterministic\"]",
+      "                item[\"rnd\"] = encoded(\"00\" * 32 if group[\"deterministic\"] else case[\"rnd\"])",
+      "            if kind == \"sigver\":",
+      "                item[\"testPassed\"] = case[\"testPassed\"]",
+      "                item[\"reason\"] = case.get(\"reason\") or \"\"",
+      "            selected.append(item)",
+      "    vectors[kind] = selected",
+      "assert [len(vectors[k]) for k in (\"keygen\", \"siggen\", \"sigver\")] == [25, 30, 15]",
+      "assert sum(v[\"deterministic\"] for v in vectors[\"siggen\"]) == 15",
+      "assert sum(v[\"testPassed\"] for v in vectors[\"sigver\"]) == 3",
+      "payload = (json.dumps(vectors, indent=2, sort_keys=True, ensure_ascii=True) + \"\\n\").encode(\"utf-8\")",
+      "output.write_bytes(payload)",
+      "print(hashlib.sha256(payload).hexdigest())"
+    ],
+    "scriptSha256": "4acb5d68f4e29140abc4429f6cc894f1abc11a507546c40e77308031bfb6f287"
+  },
+  "fixtureSha256": "7f9b40ad2d5620392498ef484f0384d87b98103684982133a04ac0ea5b2c7ed0"
+}

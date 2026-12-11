@@ -58,6 +58,7 @@ mgo-enum-compat-util.workspace = true
 fastcrypto = { workspace = true, features = ["copy_key"] }
 fastcrypto-tbls.workspace = true
 fastcrypto-zkp.workspace = true
+fips204 = { version = "=0.5.0", default-features = false, features = ["ml-dsa-65", "default-rng"], optional = true }
 
 typed-store-error.workspace = true
 derive_more.workspace = true
@@ -66,6 +67,7 @@ proptest-derive.workspace = true
 workspace-hack.workspace = true
 
 [dev-dependencies]
+ethnum = "=1.5.3"
 bincode.workspace = true
 criterion.workspace = true
 proptest.workspace = true
@@ -77,8 +79,17 @@ expect-test.workspace = true
 name = "accumulator_bench"
 harness = false
 
+[[example]]
+name = "wp02_wire_vectors"
+required-features = ["mldsa65-poc"]
+
+[[example]]
+name = "wp09_verify_cost"
+required-features = ["mldsa65-poc"]
+
 [features]
 default = []
+mldsa65-poc = ["dep:fips204", "mgo-protocol-config/mldsa65-poc"]
 test-utils = []
 gas-profiler = [
     "move-vm-profiler/gas-profiler",

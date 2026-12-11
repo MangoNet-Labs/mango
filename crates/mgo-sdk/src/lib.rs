@@ -102,9 +102,16 @@ pub mod apis;
 pub mod error;
 pub mod json_rpc_error;
 pub mod mgo_client_config;
+#[cfg(feature = "mldsa65-poc")]
+pub mod mldsa65;
+#[cfg(feature = "mldsa65-poc")]
+pub mod pq_migration;
 pub mod wallet_context;
 
 pub const MGO_COIN_TYPE: &str = "0x2::mgo::MGO";
+/// Whether the experimental post-quantum migration surface (`mldsa65`,
+/// `pq_migration`) is compiled in. Normal builds must keep this false.
+pub const PQ_EXPERIMENTAL_MIGRATION: bool = cfg!(feature = "mldsa65-poc");
 pub const MGO_LOCAL_NETWORK_URL: &str = "http://127.0.0.1:9000";
 pub const MGO_LOCAL_NETWORK_GAS_URL: &str = "http://127.0.0.1:5003/gas";
 pub const MGO_DEVNET_URL: &str = "https://fullnode.devnet.mangonetwork.io:443";
@@ -562,5 +569,39 @@ impl DataReader for ReadApi {
     /// Returns the reference gas price as a u64 or an error otherwise
     async fn get_reference_gas_price(&self) -> Result<u64, anyhow::Error> {
         Ok(self.get_reference_gas_price().await?)
+    }
+}
+
+#[cfg(all(test, not(feature = "mldsa65-poc")))]
+mod pq_default_tests {
+    /// Normal builds must not expose the experimental migration and journal
+    /// surface. Two independent halves are checked here:
+    ///
+    /// 1. the feature that compiles the module in is off in this build, and
+    /// 2. the `pq_migration` module declaration in `src/lib.rs` is still
+    ///    behind that feature gate, so this build does not contain it.
+    ///
+    /// Rust cannot name an absent module from inside the crate, so the
+    /// runtime half - the default build must list zero `pq_migration::tests`
+    /// cases, and a cargo failure must fail the check rather than read as an
+    /// empty listing - lives in `ci/check.sh` as
+    /// `expect_absent_tests -p mgo-sdk --lib pq_migration::tests`.
+    #[test]
+    fn pq_migration_is_unavailable_in_normal_builds() {
+        assert!(!crate::PQ_EXPERIMENTAL_MIGRATION);
+        let lib = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs"),
+        )
+        .expect("mgo-sdk/src/lib.rs must be readable");
+        let index = lib
+            .find("pub mod pq_migration;")
+            .expect("the pq_migration module declaration must exist");
+        let before = lib[..index].trim_end();
+        let previous_line = &before[before.rfind('\n').map(|i| i + 1).unwrap_or(0)..];
+        assert!(
+            previous_line.contains("#[cfg(") && previous_line.contains("mldsa65-poc"),
+            "pq_migration must stay behind the mldsa65-poc feature gate; \
+             found preceding line {previous_line:?}"
+        );
     }
 }

@@ -710,6 +710,10 @@ impl TryFrom<&GenericSignature> for MgoAddress {
             GenericSignature::ZkLoginAuthenticator(zklogin) => {
                 MgoAddress::try_from_unpadded(&zklogin.inputs)
             }
+            #[cfg(feature = "mldsa65-poc")]
+            GenericSignature::Mldsa65Authenticator(auth) => Ok(auth.address()),
+            #[cfg(feature = "mldsa65-poc")]
+            GenericSignature::Mldsa65V1Authenticator(auth) => Ok(auth.address()),
         }
     }
 }

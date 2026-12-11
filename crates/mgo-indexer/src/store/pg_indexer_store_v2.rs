@@ -12,7 +12,6 @@ use std::time::Instant;
 use tap::Tap;
 
 use async_trait::async_trait;
-use diesel::dsl::max;
 use diesel::upsert::excluded;
 use diesel::ExpressionMethods;
 use diesel::OptionalExtension;
@@ -147,7 +146,7 @@ impl PgIndexerStoreV2 {
     fn get_latest_tx_checkpoint_sequence_number(&self) -> Result<Option<u64>, IndexerError> {
         read_only_blocking!(&self.blocking_cp, |conn| {
             checkpoints::dsl::checkpoints
-                .select(max(checkpoints::sequence_number))
+                .select(diesel::dsl::max(checkpoints::sequence_number))
                 .first::<Option<i64>>(conn)
                 .map(|v| v.map(|v| v as u64))
         })
@@ -159,7 +158,7 @@ impl PgIndexerStoreV2 {
     ) -> Result<Option<u64>, IndexerError> {
         read_only_blocking!(&self.blocking_cp, |conn| {
             objects_snapshot::dsl::objects_snapshot
-                .select(max(objects_snapshot::checkpoint_sequence_number))
+                .select(diesel::dsl::max(objects_snapshot::checkpoint_sequence_number))
                 .first::<Option<i64>>(conn)
                 .map(|v| v.map(|v| v as u64))
         })
@@ -794,7 +793,7 @@ impl PgIndexerStoreV2 {
         read_only_blocking!(&self.blocking_cp, |conn| {
             checkpoints::table
                 .filter(checkpoints::epoch.eq(epoch as i64))
-                .select(max(checkpoints::network_total_transactions))
+                .select(diesel::dsl::max(checkpoints::network_total_transactions))
                 .first::<Option<i64>>(conn)
                 .map(|o| o.unwrap_or(0))
         })

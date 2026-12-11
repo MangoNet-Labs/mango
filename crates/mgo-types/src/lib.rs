@@ -51,6 +51,11 @@ pub mod gas;
 pub mod gas_coin;
 pub mod gas_model;
 pub mod governance;
+/// X1 hash-domain annotation-layer types (ruling 1A). Test-only: nothing in
+/// production references this module, so it is deliberately not part of the
+/// public API surface.
+#[cfg(test)]
+mod hash_domain;
 pub mod id;
 pub mod in_memory_storage;
 pub mod inner_temporary_store;
@@ -61,6 +66,10 @@ pub mod messages_grpc;
 pub mod messages_safe_client;
 pub mod metrics;
 pub mod mock_checkpoint_builder;
+#[cfg(feature = "mldsa65-poc")]
+pub mod mldsa65_authenticator;
+#[cfg(feature = "mldsa65-poc")]
+pub mod mldsa65_v1_authenticator;
 pub mod move_package;
 pub mod multisig;
 pub mod multisig_legacy;

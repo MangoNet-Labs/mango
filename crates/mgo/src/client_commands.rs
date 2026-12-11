@@ -17,16 +17,15 @@ use fastcrypto::{
 };
 
 use json_to_table::json_to_table;
+use mgo_move::build::resolve_lock_file_path;
+use mgo_protocol_config::ProtocolConfig;
+use mgo_source_validation::{BytecodeSourceVerifier, SourceMode};
 use move_core_types::language_storage::TypeTag;
 use move_package::BuildConfig as MoveBuildConfig;
 use prometheus::Registry;
 use serde::Serialize;
 use serde_json::{json, Value};
-use mgo_move::build::resolve_lock_file_path;
-use mgo_protocol_config::ProtocolConfig;
-use mgo_source_validation::{BytecodeSourceVerifier, SourceMode};
 
-use shared_crypto::intent::Intent;
 use mgo_execution::verifier::VerifierOverrides;
 use mgo_json::MgoJsonValue;
 use mgo_json_rpc_types::{
@@ -47,7 +46,7 @@ use mgo_sdk::{
     wallet_context::WalletContext, MGO_DEVNET_URL, MGO_LOCAL_NETWORK_URL, MGO_TESTNET_URL,
 };
 use mgo_types::{
-    base_types::{ObjectID, SequenceNumber, MgoAddress},
+    base_types::{MgoAddress, ObjectID, SequenceNumber},
     crypto::{EmptySignInfo, SignatureScheme},
     digests::TransactionDigest,
     dynamic_field::DynamicFieldInfo,
@@ -61,6 +60,7 @@ use mgo_types::{
     signature::GenericSignature,
     transaction::{SenderSignedData, Transaction, TransactionData, TransactionDataAPI},
 };
+use shared_crypto::intent::Intent;
 
 use tabled::{
     builder::Builder as TableBuilder,
@@ -120,6 +120,30 @@ macro_rules! serialize_or_execute {
 #[derive(Parser)]
 #[clap(rename_all = "kebab-case")]
 pub enum MgoClientCommands {
+    #[cfg(feature = "mldsa65-poc")]
+    #[clap(about = "Preview, approve once, and track one classical-to-PQ MGO amount migration")]
+    PqMigrateMgo {
+        #[clap(subcommand)]
+        cmd: crate::pq_migration::PqMigrateMgoCommand,
+    },
+    #[cfg(feature = "mldsa65-poc")]
+    #[clap(
+        about = "Preview, approve once, and journal one classical-to-PQ ordinary Move object batch migration"
+    )]
+    PqMigrateObjects {
+        #[clap(subcommand)]
+        cmd: crate::pq_migration::PqMigrateObjectsCommand,
+    },
+    #[cfg(feature = "mldsa65-poc")]
+    #[clap(about = "Submit a genesis-bound ML-DSA-65 V1 signature through the active environment")]
+    PqSubmit {
+        #[clap(long)]
+        genesis: mgo_types::digests::CheckpointDigest,
+        #[clap(long)]
+        tx_bytes: String,
+        #[clap(long)]
+        signature: String,
+    },
     /// Default address used for commands when none specified
     #[clap(name = "active-address")]
     ActiveAddress,
@@ -737,6 +761,28 @@ impl MgoClientCommands {
         context: &mut WalletContext,
     ) -> Result<MgoClientCommandResult, anyhow::Error> {
         let ret = Ok(match self {
+            #[cfg(feature = "mldsa65-poc")]
+            MgoClientCommands::PqMigrateMgo { cmd } => {
+                MgoClientCommandResult::PqMigration(cmd.execute(context).await?)
+            }
+            #[cfg(feature = "mldsa65-poc")]
+            MgoClientCommands::PqMigrateObjects { cmd } => {
+                MgoClientCommandResult::PqMigration(cmd.execute(context).await?)
+            }
+            #[cfg(feature = "mldsa65-poc")]
+            MgoClientCommands::PqSubmit {
+                genesis,
+                tx_bytes,
+                signature,
+            } => {
+                let data = mgo_sdk::mldsa65::decode_transaction_data(&tx_bytes)?;
+                let transaction =
+                    mgo_sdk::mldsa65::assemble_transaction(genesis, data, &signature)?;
+                let client = context.get_client().await?;
+                MgoClientCommandResult::ExecuteSignedTx(
+                    mgo_sdk::mldsa65::submit_transaction(&client, genesis, transaction).await?,
+                )
+            }
             MgoClientCommands::ProfileTransaction {
                 tx_digest,
                 profile_output,
@@ -1643,6 +1689,8 @@ impl Display for MgoClientCommandResult {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         let mut writer = String::new();
         match self {
+            #[cfg(feature = "mldsa65-poc")]
+            MgoClientCommandResult::PqMigration(value) => write!(f, "{value}")?,
             MgoClientCommandResult::Addresses(addresses) => {
                 let mut builder = TableBuilder::default();
                 builder.set_header(vec!["alias", "address", "active address"]);
@@ -2006,6 +2054,11 @@ impl MgoClientCommandResult {
         } else {
             format!("{:?}", self)
         };
+        #[cfg(feature = "mldsa65-poc")]
+        if matches!(self, Self::PqMigration(_)) {
+            println!("{line}");
+            return;
+        }
         // Log line by line
         for line in line.lines() {
             // Logs write to a file on the side.  Print to stdout and also log to file, for tests to pass.
@@ -2146,6 +2199,8 @@ impl ObjectsOutput {
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum MgoClientCommandResult {
+    #[cfg(feature = "mldsa65-poc")]
+    PqMigration(Value),
     ActiveAddress(Option<MgoAddress>),
     ActiveEnv(Option<String>),
     Addresses(AddressesOutput),

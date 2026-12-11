@@ -1,0 +1,615 @@
+{
+  "schema_version": 1,
+  "work_package": "WP03",
+  "status": "design_only_all_cases_planned_not_run",
+  "source_basis_commit": "0eaff256bcda74fc776925d664bdc13493019a15",
+  "design_file": "RFC-003-account-migration.md",
+  "registry_implemented": false,
+  "migration_integration_tests_run": false,
+  "production_or_network_activation_approved": false,
+  "external_owner_blockers": [
+    "Reconcile WP00-reported deployed development-network protocol 6 with public-source formal MAX 3 and full genesis/release lineage.",
+    "Approve formal algorithm, authenticator and protocol allocations before shared-network activation.",
+    "Approve the supported existing-account route, backup/recovery policy and asset/application scope before release. Approve consensus ordering, irreversible classical retirement and recovery policy before implementing a stable-address registry."
+  ],
+  "invariants": {
+    "I01": "Valid prior authority and exact new-policy possession; no post-compromise ownership inference.",
+    "I02": "Permanent classical cutoff and fail-closed registered-account policy.",
+    "I03": "Consensus-linearized policy updates/spending and unambiguous cutover.",
+    "I04": "Complete canonical domain/account/role/content/policy/freshness commitment.",
+    "I05": "Exact new-key/recovery-key possession and policy validation.",
+    "I06": "Monotonic counters and committed-context expiry/readiness.",
+    "I07": "Precommitted independent recovery authority with no hidden fallback.",
+    "I08": "Mutable authorization checked independently of all caches and signer roles.",
+    "I09": "Historical-policy replay/restore and permanent cutoff preservation.",
+    "I10": "Original account identity preserved only by the approved registry model.",
+    "I11": "Explicit unsupported origins and contract/application security boundaries.",
+    "I12": "Bounded resources and fail-closed state lookup."
+  },
+  "execution_policy": "Start the new-address route on a disposable network with MIG-001 through MIG-004 and review MIG-007. For the registry route, model MIG-042, test ordering and recovery, then execute the remaining gates at their specified levels. Each case requires actual evidence, pinned client/node sources and lockfiles, full genesis and active network policy before status can change. Save only public evidence fields.",
+  "cases": [
+    {
+      "id": "MIG-001",
+      "area": "new_address",
+      "invariants": [
+        "I01",
+        "I10"
+      ],
+      "scenario": "Create and restore a supported new PQ destination, prove possession under the full network identity, then transfer one supported coin and one directly transferable address-owned object from a classical source. Observe finalized effects and spend from the restored destination with its own gas.",
+      "expected": "The restored destination matches the preview and can authorize the follow-up PQ spend. Finalized effects and owner reads show the approved destination for both items. The receipt identifies the source, destination, full genesis and checkpointed digests for the transfers.",
+      "level": "wallet_and_node_integration",
+      "release_gate": "before_new_address_migration_release",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-002",
+      "area": "new_address",
+      "invariants": [
+        "I10",
+        "I11"
+      ],
+      "scenario": "Inventory non-transferable or locked positions, address roles, application capabilities and object-owned or shared/immutable objects next to directly transferable assets. Exercise an application-supported reassignment and a role for which no reassignment is supported.",
+      "expected": "The plan and receipt distinguish transferred, application-reassigned and residual items. On-chain owner and application-role reads match the recorded classification. Unsupported assets and unreassigned roles retain their original authority without bypassing type or application restrictions.",
+      "level": "wallet_and_application_integration",
+      "release_gate": "before_new_address_migration_release",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-003",
+      "area": "new_address",
+      "invariants": [
+        "I01",
+        "I04"
+      ],
+      "scenario": "Finalize one batch, interrupt a second after submission, and spend or change an input of a pending third batch through a competing source transaction. Resume using original digests and fresh owner/version reads. Exercise a changed destination and a different genesis in separate attempts.",
+      "expected": "Unknown outcomes stay pending until reconciled. Finalized items remain completed with one effect each. Stale, competing or edited plans stop before a new submission and require a refreshed preview and explicit source authorization on the intended genesis.",
+      "level": "wallet_and_node_integration",
+      "release_gate": "before_new_address_migration_release",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-004",
+      "area": "identity",
+      "invariants": [
+        "I10",
+        "I11"
+      ],
+      "scenario": "Restore the same supported versioned PQ backup in two supported clients, compare their destination addresses to the old classical address, and try one unsupported format or derivation version.",
+      "expected": "Both clients recover the expected PQ destination under the agreed format and derivation. Unsupported inputs fail explicitly. The old classical identity has its separate authorization and recovery rules; the receipt contains only public identity data.",
+      "level": "cross_client_vectors",
+      "release_gate": "before_wallet_compatibility_claim",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-005",
+      "area": "bootstrap",
+      "invariants": [
+        "I01",
+        "I05"
+      ],
+      "scenario": "Bind an eligible unregistered classical single-key address with its full old authorization and exact new-key PoP.",
+      "expected": "One canonical record becomes active; legacy-disabled tombstone and monotonic counters are persisted.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-006",
+      "area": "bootstrap",
+      "invariants": [
+        "I01",
+        "I04"
+      ],
+      "scenario": "Claim another address, an object ID, a reserved/system identity or alter the bound account.",
+      "expected": "Reject; attacker-controlled keys do not authorize an unrelated account.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-007",
+      "area": "bootstrap",
+      "invariants": [
+        "I01",
+        "I11"
+      ],
+      "scenario": "Review first enrollment and a new-address transfer when the existing classical authority is assumed compromised and the destination key has a valid possession proof.",
+      "expected": "The threat model identifies these proofs as insufficient to distinguish the original owner after compromise. Recovery claims require an independently authenticated authority established before compromise.",
+      "level": "threat_model_review",
+      "release_gate": "before_any_existing_account_security_claim",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-008",
+      "area": "domain",
+      "invariants": [
+        "I04"
+      ],
+      "scenario": "Replay on a genesis that differs only outside the four-byte display prefix.",
+      "expected": "Reject using the complete 32-byte genesis domain.",
+      "level": "cross_client_vectors",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-009",
+      "area": "domain",
+      "invariants": [
+        "I04"
+      ],
+      "scenario": "Replay on another registry, account, operation role or control/transaction intent.",
+      "expected": "Reject each substituted domain/role; no cross-operation PoP reuse.",
+      "level": "cross_client_vectors",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-010",
+      "area": "domain",
+      "invariants": [
+        "I04",
+        "I11"
+      ],
+      "scenario": "Clone a deployment with identical genesis and compare signing domains.",
+      "expected": "Document identical domain unless a separately approved consensus-anchored deployment domain exists; no network-name/env-var isolation claim.",
+      "level": "protocol_model_review",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-011",
+      "area": "encoding",
+      "invariants": [
+        "I04",
+        "I12"
+      ],
+      "scenario": "Change canonical operation bytes, enum/encoding version, algorithm ID, policy fields, thresholds or bounds; supply trailing/malformed data.",
+      "expected": "Only the approved bounded canonical encoding verifies; all mutations/unknown formats reject.",
+      "level": "cross_client_vectors_and_parser_fuzzing",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-012",
+      "area": "possession",
+      "invariants": [
+        "I05"
+      ],
+      "scenario": "Omit or alter new-key PoP; substitute another public key; duplicate members; use zero/invalid thresholds.",
+      "expected": "Reject before installation; key possession is tied to exact account, role and complete policy.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-013",
+      "area": "freshness",
+      "invariants": [
+        "I06"
+      ],
+      "scenario": "Use stale policy version/hash, reused nonce, counter overflow, invalid/overlong expiry window, or early/expired execution epoch.",
+      "expected": "Reject deterministically; counters never wrap and local clock/RPC freshness cannot authorize execution.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-014",
+      "area": "concurrency",
+      "invariants": [
+        "I03",
+        "I06"
+      ],
+      "scenario": "Order two binds, rotations or recovery/control operations against the same predecessor version and nonce.",
+      "expected": "At most one transition commits; losers are stale; no duplicate canonical record is created.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-015",
+      "area": "concurrency",
+      "invariants": [
+        "I03"
+      ],
+      "scenario": "Verify/certify an old-policy spend before rotation, then order it after the policy update in the same epoch.",
+      "expected": "Reject at the ordered authorization point despite prior crypto/certificate success.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-016",
+      "area": "concurrency",
+      "invariants": [
+        "I03",
+        "I09"
+      ],
+      "scenario": "Order a spend before the cutover and another after it, including owned fast-path and shared-object cases.",
+      "expected": "The specified ordering rules apply deterministically; only the authorized policy at each ordered point is accepted.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-017",
+      "area": "concurrency",
+      "invariants": [
+        "I03",
+        "I12"
+      ],
+      "scenario": "Exercise independent accounts concurrently and a hot account with repeated policy changes.",
+      "expected": "No cross-account authorization; measured contention/latency meets approved scheduling/resource bounds.",
+      "level": "load_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-018",
+      "area": "rotation",
+      "invariants": [
+        "I02",
+        "I05",
+        "I06"
+      ],
+      "scenario": "Begin, finalize, cancel and expire rotation; submit old-key spends after finalization.",
+      "expected": "Only authorized transitions occur; replacement possession is checked; old key rejects after cutover; expiry keeps PQ authority.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-019",
+      "area": "revocation",
+      "invariants": [
+        "I02",
+        "I07"
+      ],
+      "scenario": "Revoke/freeze the final active key with and without a precommitted recovery policy.",
+      "expected": "Ordinary spending stops; only valid precommitted recovery can restore PQ access; absence of recovery never enables legacy auth.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-020",
+      "area": "recovery",
+      "invariants": [
+        "I05",
+        "I07"
+      ],
+      "scenario": "Begin and finalize delayed threshold recovery with exact replacement PoP and epoch bounds.",
+      "expected": "Only precommitted threshold approves; pending recovery is frozen; final policy is the signed replacement.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-021",
+      "area": "recovery",
+      "invariants": [
+        "I02",
+        "I07"
+      ],
+      "scenario": "Try recovery/cancellation with the legacy key, sponsor, unlisted guardian, administrator claim or compromised active key alone.",
+      "expected": "Reject under the proposed recovery policy; no hidden override or active-key veto of recovery.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-022",
+      "area": "recovery",
+      "invariants": [
+        "I03",
+        "I06",
+        "I07"
+      ],
+      "scenario": "Race rotation, freeze, recovery, cancellation and expired recovery finalization.",
+      "expected": "One ordered policy lineage; fresh counters required; expired recovery remains frozen without fallback.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-023",
+      "area": "recovery",
+      "invariants": [
+        "I04",
+        "I05",
+        "I07"
+      ],
+      "scenario": "Attempt recovery membership/threshold/delay changes, including a classical-only downgrade.",
+      "expected": "Only the separately approved delayed policy-change rule applies; exact member PoPs and security-level constraints are enforced.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-024",
+      "area": "fallback",
+      "invariants": [
+        "I02"
+      ],
+      "scenario": "After binding submit classical spending/control proofs, delete/unbind requests, or use an unsupported active algorithm.",
+      "expected": "Reject; the permanent registered-account cutoff cannot be removed by user operations.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-025",
+      "area": "fallback",
+      "invariants": [
+        "I02",
+        "I12"
+      ],
+      "scenario": "Make registry lookup unavailable/corrupt/stale, cache a prior absence, or present an alternate record ID.",
+      "expected": "Fail closed or reject stale canonical state; never treat the account as unregistered.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-026",
+      "area": "cache",
+      "invariants": [
+        "I02",
+        "I08"
+      ],
+      "scenario": "Warm classical signed-data and certificate caches before binding and retry after binding.",
+      "expected": "No cache shortcut bypasses the permanent cutoff or ordered policy version.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-027",
+      "area": "cache",
+      "invariants": [
+        "I03",
+        "I08"
+      ],
+      "scenario": "Warm PQ caches, then rotate/revoke/recover in the same epoch; repeat asynchronous batch success and fallback paths.",
+      "expected": "Current ordered policy is checked on every path; cryptographic cache hits grant no stale authority.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-028",
+      "area": "epochs",
+      "invariants": [
+        "I06",
+        "I08",
+        "I09"
+      ],
+      "scenario": "Cross activation and subsequent epochs with pending operations, in-flight certificates and process restarts.",
+      "expected": "Approved cutover, expiry and delay semantics remain identical; fresh epoch stores do not lose or restore legacy authority.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-029",
+      "area": "history",
+      "invariants": [
+        "I02",
+        "I09"
+      ],
+      "scenario": "Replay classical pre-bind and PQ post-bind transactions after later rotations/revocations.",
+      "expected": "Historical policy is used and effects/state digests match original execution; current key/gate does not rewrite history.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-030",
+      "area": "history",
+      "invariants": [
+        "I02",
+        "I09"
+      ],
+      "scenario": "Restore snapshots before/after binding, prune/archive and sync a fresh node across every policy change.",
+      "expected": "Records, high-water marks and historical policy dependencies remain reconstructible; no fallback or divergent effects.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-031",
+      "area": "move",
+      "invariants": [
+        "I10"
+      ],
+      "scenario": "Use registry-authenticated original sender with address-owned objects, address-keyed state and capabilities.",
+      "expected": "Move observes the original account; ownership and existing address-role checks are preserved without substituting the new key address.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-032",
+      "area": "move",
+      "invariants": [
+        "I10",
+        "I11"
+      ],
+      "scenario": "Invoke contracts that verify classical permits directly and interactions using object-owned/non-transferable capabilities.",
+      "expected": "Unsupported paths are identified and separately migrated; registry auth is not claimed to upgrade contract-level signatures.",
+      "level": "application_security_review",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-033",
+      "area": "sponsor",
+      "invariants": [
+        "I04",
+        "I08"
+      ],
+      "scenario": "Use distinct registered sender and sponsor, including policy changes for either account.",
+      "expected": "Both current policies authorize the same complete transaction and ordered policy references; sponsor grants no sender control.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-034",
+      "area": "sponsor",
+      "invariants": [
+        "I04",
+        "I08"
+      ],
+      "scenario": "Swap sender/sponsor references, omit/duplicate/add a proof, or change gas owner, budget, recipient or expiry.",
+      "expected": "Reject incorrect signer cardinality/roles or altered signed content; no sponsor confusion.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-035",
+      "area": "sponsor",
+      "invariants": [
+        "I08"
+      ],
+      "scenario": "Use one address as both sender and gas owner.",
+      "expected": "Apply the specified single-account signer policy consistently; duplicate proofs cannot create conflicting evaluations.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-036",
+      "area": "unsupported_origin",
+      "invariants": [
+        "I11"
+      ],
+      "scenario": "Enroll MultiSig, legacy MultiSig, zkLogin or an unspecified hybrid/PQ threshold origin.",
+      "expected": "Explicit unsupported rejection until a separately approved policy exists; no reinterpretation as classical single-key auth.",
+      "level": "model_and_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-037",
+      "area": "resources",
+      "invariants": [
+        "I12"
+      ],
+      "scenario": "Flood bounded-length invalid proofs, excessive members/records/pending requests and expensive cache misses.",
+      "expected": "Bounded parsing/verification/state growth and fees/admission limits meet agreed budgets; no fail-open optimization.",
+      "level": "fuzzing_and_load",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-038",
+      "area": "activation",
+      "invariants": [
+        "I02",
+        "I09",
+        "I11"
+      ],
+      "scenario": "Mix compatible/old readers and nodes before and after first binding; test a runtime enrollment/submission suspension.",
+      "expected": "Compatible activation rules hold; unsupported binaries stop/fail closed; suspension never revives classic fallback or blocks historical verification through a current gate.",
+      "level": "multi_version_node_integration",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-039",
+      "area": "repair",
+      "invariants": [
+        "I02",
+        "I09"
+      ],
+      "scenario": "Exercise PQ-compatible forward repair and backup restore after registry activation; try old binary/database rollback.",
+      "expected": "Approved repair retains history and cutoff; blind rollback is rejected as a recovery strategy.",
+      "level": "operator_drill",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-040",
+      "area": "inventory",
+      "invariants": [
+        "I11"
+      ],
+      "scenario": "Reconcile WP00 reported deployed protocol 6 with public source MAX 3, full genesis and responsible release owners.",
+      "expected": "Formal allocation/activation remains blocked until authoritative lineage and per-network approvals are recorded.",
+      "level": "owner_evidence_review",
+      "release_gate": "before_formal_allocation_or_shared_network_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-041",
+      "area": "observability",
+      "invariants": [
+        "I12"
+      ],
+      "scenario": "Review RPC/errors/events, wallet previews, logs and metrics for policy operations.",
+      "expected": "Public policy/audit data is available without seeds, expanded keys, secret recovery material or misleading preserved-address/production claims.",
+      "level": "security_review",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    },
+    {
+      "id": "MIG-042",
+      "area": "state_model",
+      "invariants": [
+        "I02",
+        "I03",
+        "I06",
+        "I07"
+      ],
+      "scenario": "Model arbitrary sequences of bind/rotation/freeze/recovery/expiry/suspend and adversarial reordering.",
+      "expected": "Invariants hold for all explored traces; implementation ordering decisions are approved before node integration.",
+      "level": "state_machine_model",
+      "release_gate": "before_registry_activation",
+      "status": "planned_not_run",
+      "evidence": null
+    }
+  ]
+}

@@ -27,3 +27,11 @@ mgo-json-rpc-types.workspace = true
 mgo-package-resolver.workspace = true
 workspace-hack.workspace = true
 
+[dev-dependencies]
+# For examples/loopback_harness.rs (S3 test-only harness): synthetic genesis,
+# real REST router on loopback, synthetic signing. Not used by the binary.
+axum.workspace = true
+fastcrypto.workspace = true
+mgo-genesis-builder.workspace = true
+mgo-protocol-config.workspace = true
+

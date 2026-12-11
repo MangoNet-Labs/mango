@@ -758,7 +758,9 @@ impl AuthorityPerEpochStore {
             zklogin_env,
             protocol_config.verify_legacy_zklogin_address(),
             protocol_config.accept_zklogin_in_multisig(),
-        );
+        )
+        .with_mldsa65_policy(protocol_config.mldsa65_auth())
+        .with_mldsa65_v1_policy(protocol_config.mldsa65_v1_auth().then_some(chain_identifier));
 
         let authenticator_state_exists = epoch_start_configuration
             .authenticator_obj_initial_shared_version()
@@ -2099,6 +2101,11 @@ impl AuthorityPerEpochStore {
 
     #[instrument(level = "trace", skip_all)]
     pub fn verify_transaction(&self, tx: Transaction) -> MgoResult<VerifiedTransaction> {
+        if tx.data().has_mldsa65_v1_sig() {
+            // Check protocol policy, shape and full signed size before PQ
+            // verification on the fullnode submission path.
+            tx.data().validity_check(self.protocol_config())?;
+        }
         self.signature_verifier
             .verify_tx(tx.data())
             .map(|_| VerifiedTransaction::new_from_verified(tx))

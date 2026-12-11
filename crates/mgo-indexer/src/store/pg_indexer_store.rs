@@ -8,7 +8,7 @@ use std::sync::Arc;
 use anyhow::anyhow;
 use async_trait::async_trait;
 use cached::proc_macro::once;
-use diesel::dsl::{count, max};
+use diesel::dsl::count;
 use diesel::pg::PgConnection;
 use diesel::sql_types::{BigInt, VarChar};
 use diesel::upsert::excluded;
@@ -197,7 +197,7 @@ impl PgIndexerStore {
     fn get_latest_tx_checkpoint_sequence_number(&self) -> Result<i64, IndexerError> {
         read_only_blocking!(&self.blocking_cp, |conn| {
             checkpoints::dsl::checkpoints
-                .select(max(checkpoints::sequence_number))
+                .select(diesel::dsl::max(checkpoints::sequence_number))
                 .first::<Option<i64>>(conn)
                 // -1 to differentiate between no checkpoints and the first checkpoint
                 .map(|o| o.unwrap_or(-1))
@@ -208,7 +208,7 @@ impl PgIndexerStore {
     fn get_latest_object_checkpoint_sequence_number(&self) -> Result<i64, IndexerError> {
         read_only_blocking!(&self.blocking_cp, |conn| {
             objects::dsl::objects
-                .select(max(objects::checkpoint))
+                .select(diesel::dsl::max(objects::checkpoint))
                 .first::<Option<i64>>(conn)
                 // -1 to differentiate between no checkpoints and the first checkpoint
                 .map(|o| o.unwrap_or(-1))
@@ -1468,7 +1468,7 @@ impl PgIndexerStore {
         read_only_blocking!(&self.blocking_cp, |conn| {
             checkpoints::table
                 .filter(checkpoints::epoch.eq(epoch - 1))
-                .select(max(checkpoints::network_total_transactions))
+                .select(diesel::dsl::max(checkpoints::network_total_transactions))
                 .first::<Option<i64>>(conn)
                 .map(|o| o.unwrap_or(0))
         })
@@ -1624,7 +1624,7 @@ impl PgIndexerStore {
     fn get_last_address_processed_checkpoint(&self) -> Result<i64, IndexerError> {
         read_only_blocking!(&self.blocking_cp, |conn| {
             address_stats::dsl::address_stats
-                .select(max(address_stats::checkpoint))
+                .select(diesel::dsl::max(address_stats::checkpoint))
                 .first::<Option<i64>>(conn)
                 // -1 to differentiate between no checkpoints and the first checkpoint
                 .map(|o| o.unwrap_or(-1))

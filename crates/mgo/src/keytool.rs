@@ -59,6 +59,12 @@ mod keytool_tests;
 #[derive(Subcommand)]
 #[clap(rename_all = "kebab-case")]
 pub enum KeyToolCommand {
+    #[cfg(feature = "mldsa65-poc")]
+    #[clap(about = "Manage encrypted local ML-DSA-65 V1 accounts (opt-in preview)")]
+    Pq {
+        #[clap(subcommand)]
+        cmd: crate::pq_keytool::PqKeyToolCommand,
+    },
     /// Update an old alias to a new one.
     /// If a new alias is not provided, a random one will be generated.
     #[clap(name = "update-alias")]
@@ -429,6 +435,8 @@ pub struct ZkLoginInsecureSignPersonalMessage {
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum CommandOutput {
+    #[cfg(feature = "mldsa65-poc")]
+    Pq(serde_json::Value),
     Alias(AliasUpdate),
     Convert(ConvertOutput),
     DecodeMultiSig(DecodedMultiSigOutput),
@@ -454,6 +462,8 @@ pub enum CommandOutput {
 impl KeyToolCommand {
     pub async fn execute(self, keystore: &mut Keystore) -> Result<CommandOutput, anyhow::Error> {
         let cmd_result = Ok(match self {
+            #[cfg(feature = "mldsa65-poc")]
+            KeyToolCommand::Pq { cmd } => CommandOutput::Pq(cmd.execute()?),
             KeyToolCommand::Alias {
                 old_alias,
                 new_alias,
@@ -1178,6 +1188,11 @@ impl CommandOutput {
         } else {
             format!("{:?}", self)
         };
+        #[cfg(feature = "mldsa65-poc")]
+        if matches!(self, Self::Pq(_)) {
+            println!("{line}");
+            return;
+        }
         // Log line by line
         for line in line.lines() {
             // Logs write to a file on the side.  Print to stdout and also log to file, for tests to pass.

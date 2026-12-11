@@ -55,9 +55,16 @@ pub async fn start_cluster(
     graphql_connection_config: ConnectionConfig,
     internal_data_source_rpc_port: Option<u16>,
 ) -> Cluster {
-    let db_url = graphql_connection_config.db_url.clone();
-    // Starts validator+fullnode
     let val_fn = start_validator_with_fullnode(internal_data_source_rpc_port).await;
+    start_cluster_with_fullnode(graphql_connection_config, val_fn).await
+}
+
+/// Starts the same test readers against a caller-configured fullnode.
+pub async fn start_cluster_with_fullnode(
+    graphql_connection_config: ConnectionConfig,
+    val_fn: TestCluster,
+) -> Cluster {
+    let db_url = graphql_connection_config.db_url.clone();
 
     // Starts indexer
     let (pg_store, pg_handle) = start_test_indexer_v2(

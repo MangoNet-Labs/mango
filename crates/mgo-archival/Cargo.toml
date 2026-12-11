@@ -40,3 +40,6 @@ mgo-macros.workspace = true
 
 [target.'cfg(msim)'.dependencies]
 mgo-simulator.workspace = true
+
+[features]
+mldsa65-poc = ["mgo-types/mldsa65-poc"]

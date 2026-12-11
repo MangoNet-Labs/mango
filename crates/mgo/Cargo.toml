@@ -36,6 +36,7 @@ reqwest.workspace = true
 im.workspace = true
 
 mgo-config.workspace = true
+mgo-core = { workspace = true, optional = true }
 mgo-execution = { path = "../../mgo-execution" }
 mgo-swarm-config.workspace = true
 mgo-genesis-builder.workspace = true
@@ -69,11 +70,16 @@ move-package.workspace = true
 csv.workspace = true
 workspace-hack.workspace = true
 move-vm-profiler.workspace = true
+zeroize = { workspace = true, optional = true }
+aes-gcm = { version = "=0.10.1", default-features = false, features = ["aes", "alloc", "zeroize"], optional = true }
+scrypt = { version = "=0.10.0", default-features = false, optional = true }
+libc = { version = "=0.2.152", optional = true }
 
 [target.'cfg(not(target_env = "msvc"))'.dependencies]
 jemalloc-ctl.workspace = true
 
 [dev-dependencies]
+axum.workspace = true
 prometheus.workspace = true
 fs_extra.workspace = true
 expect-test.workspace = true
@@ -93,7 +99,28 @@ name = "generate-genesis-checkpoint"
 path = "src/generate_genesis_checkpoint.rs"
 test = false
 
+[[example]]
+name = "mldsa65-local-transfer"
+path = "examples/mldsa65_local_transfer.rs"
+required-features = ["mldsa65-poc"]
+
+[[example]]
+name = "mldsa65-standalone-lab"
+path = "examples/mldsa65-standalone-lab.rs"
+required-features = ["mldsa65-poc"]
+
 [features]
+mldsa65-poc = [
+    "dep:mgo-core",
+    "dep:zeroize",
+    "dep:aes-gcm",
+    "dep:scrypt",
+    "dep:libc",
+    "mgo-core/mldsa65-poc",
+    "mgo-types/mldsa65-poc",
+    "mgo-protocol-config/mldsa65-poc",
+    "mgo-sdk/mldsa65-poc",
+]
 gas-profiler = [
     "mgo-types/gas-profiler",
     "mgo-execution/gas-profiler",

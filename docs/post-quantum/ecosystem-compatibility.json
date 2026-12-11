@@ -1,0 +1,1300 @@
+{
+  "schema_version": 1,
+  "title": "Mango post-quantum account authentication: ecosystem inventory and compatibility gates",
+  "document_status": "draft_for_maintainer_review",
+  "prepared_date": "2026-12-04",
+  "source_basis": {
+    "public_source_baseline": "257fb4a17e152cc9b13093f1f2c02770793516f4",
+    "local_poc_commit": "0eaff256bcda74fc776925d664bdc13493019a15",
+    "backlog": "ROLLOUT_BACKLOG.json, retained in the external planning evidence bundle",
+    "not_a_claim_of_current_deployed_source": true
+  },
+  "authorization_boundary": {
+    "repository_writes": "This RFC and matrix only",
+    "external_reads_only": true,
+    "public_rpc_observation_only": true,
+    "deployments_performed": false,
+    "github_messages_issues_prs_or_pushes": false,
+    "production_format_or_governance_allocations_made": false,
+    "credentials_or_accounts_used_for_rpc": false
+  },
+  "network_observation_window_utc": {
+    "start": "2026-12-04T05:57:08.777406+00:00",
+    "finish": "2026-12-04T05:57:11.559075+00:00"
+  },
+  "network_observations": [
+    {
+      "endpoint_label": "testnet-repository-legacy-or-mirror",
+      "endpoint": "https://fullnode.testnet.mangonetwork.io",
+      "declaration_sources": [
+        "Rust SDK at 0eaff256 as testnet",
+        "published @mgonetwork/mango.js 2.1.0 as mirrortestnet"
+      ],
+      "observation_started_at_utc": "2026-12-04T05:57:08.777911+00:00",
+      "observation_finished_at_utc": "2026-12-04T05:57:08.874142+00:00",
+      "observed": {
+        "chain_id": "unknown",
+        "genesis_checkpoint_digest": "unknown",
+        "epoch": "unknown",
+        "protocol_version": "unknown",
+        "binary_version": "unknown",
+        "binary_commit": "unknown",
+        "rpc_api_version": "unknown",
+        "validator_count": "unknown",
+        "voting_power_sum": "unknown",
+        "voting_power_distribution": "unknown"
+      },
+      "observed_limits": "unknown",
+      "status": "unknown_transport_failure",
+      "deployment_binary_source_mapping": "unknown",
+      "named_network_operator": "unknown",
+      "governance_approval_owner": "unknown",
+      "per_validator_binary_versions": "unknown",
+      "slo": "unknown",
+      "request_count": 1,
+      "mutating_requests": 0
+    },
+    {
+      "endpoint_label": "testnet-sdk-current",
+      "endpoint": "https://fullnode.testnet2.mangonetwork.io",
+      "declaration_sources": [
+        "published @mgonetwork/mango.js 2.1.0 src/client/network.ts testnet"
+      ],
+      "observation_started_at_utc": "2026-12-04T05:57:08.777782+00:00",
+      "observation_finished_at_utc": "2026-12-04T05:57:10.129625+00:00",
+      "observed": {
+        "chain_id": "88b02231",
+        "genesis_checkpoint_digest": "ACaDn8ue58z3q7ujnBsDo8SPQTe1SooUH3nsNQXniW1M",
+        "epoch": "547",
+        "protocol_version": "3",
+        "binary_version": "unknown",
+        "binary_commit": "unknown",
+        "rpc_api_version": "1.0.4",
+        "validator_count": 5,
+        "system_state_version": "2",
+        "total_stake": "2549685098081961405",
+        "protocol_config_version": "3",
+        "reported_protocol_range": {
+          "minSupportedProtocolVersion": "1",
+          "maxSupportedProtocolVersion": "3"
+        },
+        "genesis_epoch": "0",
+        "genesis_timestamp_ms": "1749052800000",
+        "rpc_api_title": "Mgo JSON-RPC",
+        "voting_power_sum": 10000,
+        "voting_power_distribution": {
+          "2000": 5
+        }
+      },
+      "observed_limits": {
+        "max_tx_size_bytes": {
+          "u64": "131072"
+        },
+        "base_tx_cost_fixed": {
+          "u64": "1000"
+        },
+        "base_tx_cost_per_byte": {
+          "u64": "0"
+        },
+        "consensus_max_transaction_size_bytes": {
+          "u64": "262144"
+        }
+      },
+      "status": "observed",
+      "deployment_binary_source_mapping": "unknown",
+      "named_network_operator": "unknown",
+      "governance_approval_owner": "unknown",
+      "per_validator_binary_versions": "unknown",
+      "slo": "unknown",
+      "request_count": 5,
+      "mutating_requests": 0
+    },
+    {
+      "endpoint_label": "devnet",
+      "endpoint": "https://fullnode.devnet.mangonetwork.io",
+      "declaration_sources": [
+        "Rust SDK at 0eaff256",
+        "repository Rust SDK documentation",
+        "published @mgonetwork/mango.js 2.1.0"
+      ],
+      "observation_started_at_utc": "2026-12-04T05:57:08.777618+00:00",
+      "observation_finished_at_utc": "2026-12-04T05:57:10.576940+00:00",
+      "observed": {
+        "chain_id": "696bf7ba",
+        "genesis_checkpoint_digest": "86XJ8qxQpM8oSSXiRs8uLgxeHE43CbKwVyZjY2hJdqCc",
+        "epoch": "655",
+        "protocol_version": "6",
+        "binary_version": "unknown",
+        "binary_commit": "unknown",
+        "rpc_api_version": "1.0.4",
+        "validator_count": 5,
+        "system_state_version": "2",
+        "total_stake": "5615298735798522048",
+        "protocol_config_version": "6",
+        "reported_protocol_range": {
+          "minSupportedProtocolVersion": "1",
+          "maxSupportedProtocolVersion": "6"
+        },
+        "genesis_epoch": "0",
+        "genesis_timestamp_ms": "1739721600000",
+        "rpc_api_title": "Mgo JSON-RPC",
+        "voting_power_sum": 10000,
+        "voting_power_distribution": {
+          "2000": 5
+        }
+      },
+      "observed_limits": {
+        "max_tx_size_bytes": {
+          "u64": "131072"
+        },
+        "base_tx_cost_fixed": {
+          "u64": "1000"
+        },
+        "base_tx_cost_per_byte": {
+          "u64": "0"
+        },
+        "consensus_max_transaction_size_bytes": {
+          "u64": "262144"
+        }
+      },
+      "status": "observed",
+      "deployment_binary_source_mapping": "unknown",
+      "named_network_operator": "unknown",
+      "governance_approval_owner": "unknown",
+      "per_validator_binary_versions": "unknown",
+      "slo": "unknown",
+      "request_count": 5,
+      "mutating_requests": 0
+    },
+    {
+      "endpoint_label": "mainnet-sdk-current",
+      "endpoint": "https://mainnet.mangonet.io",
+      "declaration_sources": [
+        "published @mgonetwork/mango.js 2.1.0 src/client/network.ts mainnet"
+      ],
+      "observation_started_at_utc": "2026-12-04T05:57:08.778001+00:00",
+      "observation_finished_at_utc": "2026-12-04T05:57:11.557842+00:00",
+      "observed": {
+        "chain_id": "e5e04c91",
+        "genesis_checkpoint_digest": "GULjaLVeBQ9dtAj5gVe4hH2qWxamzGBuT72vsDtge6ad",
+        "epoch": "534",
+        "protocol_version": "3",
+        "binary_version": "unknown",
+        "binary_commit": "unknown",
+        "rpc_api_version": "1.0.4",
+        "validator_count": 21,
+        "system_state_version": "2",
+        "total_stake": "3287727951724020931",
+        "protocol_config_version": "3",
+        "reported_protocol_range": {
+          "minSupportedProtocolVersion": "1",
+          "maxSupportedProtocolVersion": "3"
+        },
+        "genesis_epoch": "0",
+        "genesis_timestamp_ms": "1750140000000",
+        "rpc_api_title": "Mgo JSON-RPC",
+        "voting_power_sum": 10000,
+        "voting_power_distribution": {
+          "945": 1,
+          "649": 1,
+          "359": 1,
+          "1000": 1,
+          "690": 1,
+          "884": 1,
+          "791": 1,
+          "587": 1,
+          "807": 1,
+          "980": 1,
+          "194": 1,
+          "228": 1,
+          "212": 1,
+          "178": 1,
+          "200": 1,
+          "211": 1,
+          "226": 1,
+          "207": 1,
+          "209": 1,
+          "210": 1,
+          "233": 1
+        }
+      },
+      "observed_limits": {
+        "max_tx_size_bytes": {
+          "u64": "131072"
+        },
+        "base_tx_cost_fixed": {
+          "u64": "1000"
+        },
+        "base_tx_cost_per_byte": {
+          "u64": "0"
+        },
+        "consensus_max_transaction_size_bytes": {
+          "u64": "262144"
+        }
+      },
+      "status": "observed",
+      "deployment_binary_source_mapping": "unknown",
+      "named_network_operator": "unknown",
+      "governance_approval_owner": "unknown",
+      "per_validator_binary_versions": "unknown",
+      "slo": "unknown",
+      "request_count": 5,
+      "mutating_requests": 0
+    }
+  ],
+  "network_observation_limits": [
+    "These are dated reports from one public endpoint per successful network label, not independently verified state from every validator.",
+    "rpc.discover info.version is an API version, not a binary version or source commit.",
+    "The legacy endpoint failed TLS; this is not proof that the network has been retired.",
+    "Repository source MAX, release tag names and npm network aliases are not substitutes for deployed-state observations.",
+    "Parsed response JSON and raw HTTP body hashes were retained; original HTTP bytes were not separately persisted."
+  ],
+  "components": [
+    {
+      "id": "C01",
+      "component": "Core authenticator, protocol policy and validators",
+      "boundary": "core_repository",
+      "repository": "in_current_repository",
+      "repository_paths": [
+        "crates/mgo-types",
+        "crates/mgo-protocol-config",
+        "crates/mgo-core",
+        "crates/mgo-node"
+      ],
+      "source_status": "located",
+      "observed_package_or_documented_version": "unknown",
+      "public_publisher_or_owner_claim": "unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "code",
+        "validation",
+        "maintainer_decision"
+      ],
+      "required_deliverables": [
+        "Map each deployed source and binary to the observed chain before selecting protocol versions.",
+        "Freeze an approved transcript, scheme allocation, parser limits, author policy and per-epoch activation.",
+        "Preserve historical verification and keep separate consensus and transport signatures explicitly scoped."
+      ],
+      "interoperability_acceptance": [
+        "Old and new transactions replay deterministically across the chosen activation epoch.",
+        "Disabled policies reject before expensive verification and on cache hits.",
+        "Mixed-node upgrade and system-package voting scenarios meet the approved threshold."
+      ],
+      "source_ids": [
+        "S12",
+        "S13",
+        "S21"
+      ]
+    },
+    {
+      "id": "C02",
+      "component": "Rust SDK",
+      "boundary": "core_repository",
+      "repository": "in_current_repository",
+      "repository_paths": [
+        "crates/mgo-sdk/src/apis.rs",
+        "crates/mgo-sdk/src/wallet_context.rs"
+      ],
+      "source_status": "located",
+      "observed_package_or_documented_version": "unknown",
+      "public_publisher_or_owner_claim": "unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "code",
+        "validation"
+      ],
+      "required_deliverables": [
+        "Publish a supported signer and canonical encoding API with capability discovery.",
+        "Document versioned network and signing contracts."
+      ],
+      "interoperability_acceptance": [
+        "Cross-language vectors match byte for byte.",
+        "Transfer, sponsorship, offline signing, query and rejection behavior agree with RPC."
+      ],
+      "source_ids": [
+        "S01",
+        "S02"
+      ]
+    },
+    {
+      "id": "C03",
+      "component": "CLI and production key storage",
+      "boundary": "core_repository",
+      "repository": "in_current_repository",
+      "repository_paths": [
+        "crates/mgo/src/keytool.rs",
+        "crates/mgo-keys/src/keystore.rs",
+        "crates/mgo-keys/src/key_derive.rs",
+        "crates/mgo/src/mldsa65_poc.rs"
+      ],
+      "source_status": "located",
+      "observed_package_or_documented_version": "unknown",
+      "public_publisher_or_owner_claim": "unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "code",
+        "validation",
+        "maintainer_decision"
+      ],
+      "required_deliverables": [
+        "Specify derivation, protected storage, backup/import/export and a migration interface.",
+        "Keep disposable PoC seeds separate from supported production keystores."
+      ],
+      "interoperability_acceptance": [
+        "Create, backup and restore preserve the specified identity.",
+        "Legacy keystores remain readable; malformed formats and secret leakage reject."
+      ],
+      "source_ids": [
+        "S31",
+        "S34",
+        "S13"
+      ]
+    },
+    {
+      "id": "C04",
+      "component": "JSON-RPC, RPC types and OpenRPC",
+      "boundary": "core_repository",
+      "repository": "in_current_repository",
+      "repository_paths": [
+        "crates/mgo-json-rpc",
+        "crates/mgo-json-rpc-api",
+        "crates/mgo-json-rpc-types",
+        "crates/mgo-open-rpc"
+      ],
+      "source_status": "located",
+      "observed_package_or_documented_version": "unknown",
+      "public_publisher_or_owner_claim": "unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "code",
+        "validation"
+      ],
+      "required_deliverables": [
+        "Expose reviewed capability and error contracts.",
+        "Propagate compatible signature decoding and bounded signed-transaction input across server builds."
+      ],
+      "interoperability_acceptance": [
+        "Pre/post-activation acceptance differs only as specified.",
+        "All returned signature bytes, digests and effects round-trip with Rust and external clients."
+      ],
+      "source_ids": [
+        "S22"
+      ]
+    },
+    {
+      "id": "C05",
+      "component": "GraphQL RPC",
+      "boundary": "core_repository",
+      "repository": "in_current_repository",
+      "repository_paths": [
+        "crates/mgo-graphql-rpc/src/mutation.rs",
+        "crates/mgo-graphql-rpc-client"
+      ],
+      "source_status": "located",
+      "observed_package_or_documented_version": "unknown",
+      "public_publisher_or_owner_claim": "unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "build_integration",
+        "validation",
+        "conditional_code"
+      ],
+      "required_deliverables": [
+        "Build a compatible independent GraphQL service and define payload/error limits.",
+        "Change schema only where the approved API contract requires it."
+      ],
+      "interoperability_acceptance": [
+        "The same signed bytes submitted via GraphQL and JSON-RPC produce the same digest and effects.",
+        "Queries and invalid-signature errors remain compatible."
+      ],
+      "source_ids": [
+        "S23"
+      ]
+    },
+    {
+      "id": "C06",
+      "component": "Indexer, analytics, ingestion, archive and REST readers",
+      "boundary": "core_repository",
+      "repository": "in_current_repository",
+      "repository_paths": [
+        "crates/mgo-indexer/src/store/pg_indexer_store.rs",
+        "crates/mgo-analytics-indexer",
+        "crates/mgo-data-ingestion",
+        "crates/mgo-archival",
+        "crates/mgo-rest-api"
+      ],
+      "source_status": "located",
+      "observed_package_or_documented_version": "unknown",
+      "public_publisher_or_owner_claim": "unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "code_or_build_integration",
+        "validation"
+      ],
+      "required_deliverables": [
+        "Deploy compatible readers before the first new-format transaction.",
+        "Preserve raw bytes and add database migrations only if the approved data model requires them."
+      ],
+      "interoperability_acceptance": [
+        "Ingest, backfill, restart and restore span the activation epoch without a decoding gap.",
+        "RPC, GraphQL and analytics agree; measure larger signature storage and throughput costs."
+      ],
+      "source_ids": [
+        "S24"
+      ]
+    },
+    {
+      "id": "C07",
+      "component": "Rosetta Construction API",
+      "boundary": "core_repository",
+      "repository": "in_current_repository",
+      "repository_paths": [
+        "crates/mgo-rosetta/src/construction.rs",
+        "crates/mgo-rosetta/src/types.rs"
+      ],
+      "source_status": "located",
+      "observed_package_or_documented_version": "unknown",
+      "public_publisher_or_owner_claim": "unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "code",
+        "external_coordination",
+        "validation"
+      ],
+      "required_deliverables": [
+        "Agree an algorithm/public-key representation with consuming custody systems.",
+        "Extend derive, payloads, combine, parse, hash and submit without silently changing classical behavior."
+      ],
+      "interoperability_acceptance": [
+        "A custody signer completes the complete construction flow.",
+        "The standard compatibility decision and any extension are explicitly approved."
+      ],
+      "source_ids": [
+        "S25"
+      ]
+    },
+    {
+      "id": "C08",
+      "component": "Faucet",
+      "boundary": "core_repository",
+      "repository": "in_current_repository",
+      "repository_paths": [
+        "crates/mgo-faucet/src/faucet/simple_faucet.rs"
+      ],
+      "source_status": "located",
+      "observed_package_or_documented_version": "unknown",
+      "public_publisher_or_owner_claim": "unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "validation",
+        "conditional_code"
+      ],
+      "required_deliverables": [
+        "Verify funding of new addresses and existing retry/WAL behavior.",
+        "Change the faucet signer only if a separate requirement retires its classical operator key."
+      ],
+      "interoperability_acceptance": [
+        "Fund a new address and spend the resulting coin with the approved authenticator.",
+        "Rate limits and failure recovery retain their expected behavior."
+      ],
+      "source_ids": [
+        "S26"
+      ]
+    },
+    {
+      "id": "C09",
+      "component": "Move framework, natives and application contracts",
+      "boundary": "core_repository",
+      "repository": "in_current_repository",
+      "repository_paths": [
+        "crates/mgo-framework/packages",
+        "mgo-execution/latest/mgo-move-natives",
+        "mgo_programmability/examples",
+        "mgo-ecology/swap-contract"
+      ],
+      "source_status": "located",
+      "observed_package_or_documented_version": "unknown",
+      "public_publisher_or_owner_claim": "unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "validation",
+        "conditional_code",
+        "maintainer_decision"
+      ],
+      "required_deliverables": [
+        "Audit address and signer assumptions; do not rewrite ordinary address-based contracts solely for a new account authenticator.",
+        "Add a separate framework/native API and gas schedule only if on-chain ML-DSA verification is in scope."
+      ],
+      "interoperability_acceptance": [
+        "Ownership, capabilities, staking and application calls work with the approved new or preserved identity.",
+        "Any new native has independent malformed-input, cost and upgrade tests."
+      ],
+      "source_ids": [
+        "S13",
+        "S29"
+      ]
+    },
+    {
+      "id": "C10",
+      "component": "Rust bridge, Axelar prototype and counterpart contracts",
+      "boundary": "mixed_core_and_external",
+      "repository": "in_current_repository",
+      "repository_paths": [
+        "crates/mgo-bridge",
+        "crates/mgo-bridge/abi",
+        "crates/mgo-axelar-cgp/move",
+        "mgo-ecology/cross"
+      ],
+      "source_status": "located",
+      "observed_package_or_documented_version": "unknown",
+      "public_publisher_or_owner_claim": "unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "validation",
+        "conditional_code",
+        "external_coordination"
+      ],
+      "required_deliverables": [
+        "Distinguish transaction authentication from bridge committee attestation.",
+        "Obtain authoritative counterpart contract sources, deployed addresses and operators.",
+        "Resolve the missing examples/move/bridge integration fixture before claiming complete bridge tests."
+      ],
+      "interoperability_acceptance": [
+        "Deposit, event binding, withdrawal, replay prevention and recovery pass on both sides.",
+        "A changed attestation scheme is verified independently by both chains; account ML-DSA is not treated as EVM ecrecover support."
+      ],
+      "source_ids": [
+        "S27",
+        "S28",
+        "S32",
+        "S05"
+      ]
+    },
+    {
+      "id": "C11",
+      "component": "CI, releases and operational artifacts",
+      "boundary": "core_repository_and_external_operators",
+      "repository": "in_current_repository",
+      "repository_paths": [
+        ".github/workflows/ci.yml",
+        "ci/check.sh",
+        "ci/Dockerfile"
+      ],
+      "source_status": "located",
+      "observed_package_or_documented_version": "unknown",
+      "public_publisher_or_owner_claim": "unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "code",
+        "validation",
+        "external_coordination"
+      ],
+      "required_deliverables": [
+        "Add feature-on/off, architecture, canonical-vector, API/reader and epoch-upgrade matrices.",
+        "Pin toolchains and publish signed/provenanced artifacts through the actual release authority."
+      ],
+      "interoperability_acceptance": [
+        "Each artifact is bound to a source commit, lockfile and complete checks.",
+        "Operator-approved deployment and recovery rehearsals have named signoff owners."
+      ],
+      "source_ids": [
+        "S30",
+        "S12",
+        "S13"
+      ]
+    },
+    {
+      "id": "C12",
+      "component": "TypeScript SDK",
+      "boundary": "external_published_package",
+      "repository": "unknown",
+      "repository_paths": [],
+      "source_status": "published_tarball_located_authoritative_repository_unknown",
+      "observed_package_or_documented_version": "@mgonetwork/mango.js 2.1.0",
+      "public_publisher_or_owner_claim": "npm handle mgonetwork; release approver unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "external_code",
+        "external_release",
+        "validation"
+      ],
+      "required_deliverables": [
+        "Locate the authoritative version-controlled source and release pipeline.",
+        "Implement browser/Node/WASM signer, encoding, verification and capability APIs."
+      ],
+      "interoperability_acceptance": [
+        "Published package vectors interoperate bidirectionally with Rust.",
+        "Applications sign and submit transactions on each approved network without fallback or format ambiguity."
+      ],
+      "source_ids": [
+        "S03",
+        "S04",
+        "S05"
+      ],
+      "published_git_head_claim": {
+        "value": "37442a94023c99db496a3be05e595bf1d43b28b1",
+        "source_repository_and_commit_mapping": "not_verified"
+      }
+    },
+    {
+      "id": "C13",
+      "component": "Wallet Standard, dapp-kit and wallet-kit",
+      "boundary": "external_published_packages",
+      "repository": "unknown",
+      "repository_paths": [],
+      "source_status": "npm_metadata_located_authoritative_repositories_unknown",
+      "observed_package_or_documented_version": "wallet-standard 2.0.0; dapp-kit 2.0.2; wallet-kit 2.0.3",
+      "public_publisher_or_owner_claim": "npm handle mgonetwork; named release owners unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "external_code",
+        "external_release",
+        "validation"
+      ],
+      "required_deliverables": [
+        "Locate and version the source/API contracts for separate wallet packages.",
+        "Negotiate account capability and signing features with actual wallet implementations."
+      ],
+      "interoperability_acceptance": [
+        "Wallet and dapp agree on account, network, signing transcript, user confirmation and failure behavior."
+      ],
+      "source_ids": [
+        "S17",
+        "S18",
+        "S19",
+        "S10"
+      ]
+    },
+    {
+      "id": "C14",
+      "component": "Official browser-extension and mobile wallets",
+      "boundary": "external_application",
+      "repository": "unknown",
+      "repository_paths": [],
+      "source_status": "not_located_in_current_repository_or_public_org_inventory",
+      "observed_package_or_documented_version": "unknown",
+      "public_publisher_or_owner_claim": "unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "external_code",
+        "external_release",
+        "validation"
+      ],
+      "required_deliverables": [
+        "Obtain authoritative wallet sources and release owners.",
+        "Implement account creation, protected storage, confirmation, backup/recovery and approved migration UX."
+      ],
+      "interoperability_acceptance": [
+        "A real wallet completes the approved create/restore/sign/submit flow on all supported platforms.",
+        "Store and distribution releases are signed off by their actual owner."
+      ],
+      "source_ids": [
+        "S10",
+        "S11"
+      ]
+    },
+    {
+      "id": "C15",
+      "component": "Explorer",
+      "boundary": "external_service",
+      "repository": "unknown",
+      "repository_paths": [],
+      "source_status": "service_link_located_source_and_operator_unknown",
+      "observed_package_or_documented_version": "unknown",
+      "public_publisher_or_owner_claim": "unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "external_code_or_configuration",
+        "external_release",
+        "validation"
+      ],
+      "required_deliverables": [
+        "Identify the mgoscan.com operator, source and release pipeline.",
+        "Support new transaction/signature displays and compatible indexing APIs."
+      ],
+      "interoperability_acceptance": [
+        "Search, transaction, account, coin and history pages preserve raw identities and decoded status across activation."
+      ],
+      "source_ids": [
+        "S09"
+      ]
+    },
+    {
+      "id": "C16",
+      "component": "Ledger integration and hardware signing",
+      "boundary": "external_hardware_and_published_adapter",
+      "repository": "unknown",
+      "repository_paths": [],
+      "source_status": "npm_adapter_metadata_located_firmware_and_source_unknown",
+      "observed_package_or_documented_version": "@mgonetwork/ledgerjs-hw-app-mgo 1.0.0",
+      "public_publisher_or_owner_claim": "npm handle mgonetwork; hardware firmware authority unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "external_vendor_coordination",
+        "conditional_external_code",
+        "validation"
+      ],
+      "required_deliverables": [
+        "Obtain the authoritative adapter and firmware/application source, vendor policy and supported signing capabilities.",
+        "Do not infer hardware ML-DSA support from the presence of a JavaScript transport package."
+      ],
+      "interoperability_acceptance": [
+        "An actual supported device signs the approved transcript and the chain verifies it.",
+        "Display, derivation, backup/recovery and failure modes pass vendor review."
+      ],
+      "source_ids": [
+        "S20"
+      ]
+    },
+    {
+      "id": "C17",
+      "component": "Exchange custody, HSM/KMS and signing services",
+      "boundary": "external_operator_systems",
+      "repository": "unknown",
+      "repository_paths": [],
+      "source_status": "not_in_current_repository",
+      "observed_package_or_documented_version": "unknown",
+      "public_publisher_or_owner_claim": "unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "external_coordination",
+        "conditional_external_code",
+        "validation"
+      ],
+      "required_deliverables": [
+        "Identify each operator, signing backend, policy/recovery rules and release authority.",
+        "Agree address recognition, deposits, withdrawals and retirement of classical branches."
+      ],
+      "interoperability_acceptance": [
+        "Offline/custody signing, deposits, withdrawals, confirmations and recovery pass with the actual operator."
+      ],
+      "source_ids": [
+        "S05"
+      ]
+    },
+    {
+      "id": "C18",
+      "component": "Go SDK",
+      "boundary": "separate_official_org_repository",
+      "repository": "https://github.com/MangoNet-Labs/mgo-go-sdk",
+      "repository_paths": [],
+      "source_status": "public_repository_located",
+      "observed_package_or_documented_version": "unknown",
+      "public_publisher_or_owner_claim": "MangoNet-Labs repository; named release authority unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "external_repository_code",
+        "external_release",
+        "validation"
+      ],
+      "required_deliverables": [
+        "Review and extend signer, BCS and RPC contracts in the separate official repository.",
+        "Identify named maintainers and module release authority."
+      ],
+      "interoperability_acceptance": [
+        "Canonical Rust/Go vectors, signing and chain submission agree."
+      ],
+      "source_ids": [
+        "S05",
+        "S06"
+      ]
+    },
+    {
+      "id": "C19",
+      "component": "Java SDK",
+      "boundary": "separate_official_org_repository",
+      "repository": "https://github.com/MangoNet-Labs/mgo-java-sdk",
+      "repository_paths": [],
+      "source_status": "public_repository_located",
+      "observed_package_or_documented_version": "README documents io.mangonet:mgo4j:1.0.0; registry release not checked",
+      "public_publisher_or_owner_claim": "README states maintained by MangoNet Labs; named release authority unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "external_repository_code",
+        "external_release",
+        "validation"
+      ],
+      "required_deliverables": [
+        "Review and extend signer, BCS and RPC contracts in the separate official repository.",
+        "Verify publication of the documented Maven coordinates and obtain a named release owner."
+      ],
+      "interoperability_acceptance": [
+        "Canonical Rust/Java vectors, signing and chain submission agree on supported JVMs."
+      ],
+      "source_ids": [
+        "S05",
+        "S07"
+      ]
+    },
+    {
+      "id": "C20",
+      "component": "Dart/mobile SDK",
+      "boundary": "separate_official_org_repository",
+      "repository": "https://github.com/MangoNet-Labs/mgo-dart-sdk",
+      "repository_paths": [],
+      "source_status": "public_repository_located",
+      "observed_package_or_documented_version": "README references pub.dev mgo ^0.1.0; registry release not checked",
+      "public_publisher_or_owner_claim": "README states maintained by MangoNet Labs; named release authority unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "external_repository_code",
+        "external_release",
+        "validation"
+      ],
+      "required_deliverables": [
+        "Review and extend signer, BCS and RPC contracts in the separate official repository.",
+        "Verify the package release/source mapping and obtain a named release owner."
+      ],
+      "interoperability_acceptance": [
+        "Canonical Rust/Dart vectors and mobile signing/submission agree."
+      ],
+      "source_ids": [
+        "S05",
+        "S08"
+      ]
+    },
+    {
+      "id": "C21",
+      "component": "Cross/swap/example consumers and public documentation",
+      "boundary": "core_repository_consumers",
+      "repository": "in_current_repository",
+      "repository_paths": [
+        "mgo-ecology/cross",
+        "mgo-ecology/swap",
+        "mgo-ecology/docs",
+        "mgo_example"
+      ],
+      "source_status": "located",
+      "observed_package_or_documented_version": "unknown",
+      "public_publisher_or_owner_claim": "unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "dependency_update",
+        "validation",
+        "documentation"
+      ],
+      "required_deliverables": [
+        "Update consumers to approved SDK/wallet releases and reconcile endpoint names.",
+        "Resolve missing workspace SDK references rather than treating these applications as SDK source."
+      ],
+      "interoperability_acceptance": [
+        "Connect, construct, confirm, sign, submit and query complete with the actual compatible wallet/SDK.",
+        "Documentation describes only supported network/client combinations."
+      ],
+      "source_ids": [
+        "S02",
+        "S04",
+        "S10",
+        "S32",
+        "S33"
+      ]
+    },
+    {
+      "id": "C22",
+      "component": "Network genesis, deployment and governance ownership",
+      "boundary": "mixed_separate_repository_and_operators",
+      "repository": "https://github.com/MangoNet-Labs/mango-genesis",
+      "repository_paths": [],
+      "source_status": "public_genesis_repository_located_deployment_authority_unknown",
+      "observed_package_or_documented_version": "unknown",
+      "public_publisher_or_owner_claim": "unknown",
+      "named_maintainer_signoff_owner": "unknown",
+      "release_authority_confirmed": false,
+      "release_credentials_available": false,
+      "compatibility_status": "not_verified_for_production",
+      "work_classification": [
+        "external_coordination",
+        "maintainer_decision",
+        "validation"
+      ],
+      "required_deliverables": [
+        "Map the genesis repository and each deployed binary to the observed endpoint/genesis.",
+        "Obtain operator inventories, SLOs, voting/approval rules and per-network deployment owners."
+      ],
+      "interoperability_acceptance": [
+        "The approved activation proposal has sufficient compatible stake and matching packages.",
+        "Operators can rehearse recovery without reverting to an incompatible historical policy."
+      ],
+      "source_ids": [
+        "S05",
+        "S12",
+        "S14",
+        "S15",
+        "S16"
+      ]
+    }
+  ],
+  "maintainer_decisions": [
+    {
+      "id": "D01",
+      "topic": "Approved security scope",
+      "status": "pending_maintainer_decision",
+      "required_decision": "Confirm account/ecosystem scope and separately enumerate consensus, transport, bridge-attestation, randomness and proof-system work before any whole-chain claim."
+    },
+    {
+      "id": "D02",
+      "topic": "Formal signature flag and canonical transcript",
+      "status": "pending_maintainer_decision",
+      "required_decision": "Allocate a non-conflicting formal flag and review the signing transcript, address derivation, context and chain/genesis domain. Experimental 0x07 is not an allocation."
+    },
+    {
+      "id": "D03",
+      "topic": "Per-network protocol allocation and deployed source",
+      "status": "pending_maintainer_decision",
+      "required_decision": "Identify exact deployed code for devnet protocol 6 and testnet/mainnet protocol 3, then allocate approved versions independently. Do not reuse local PoC version 4 or assume the next version is unallocated."
+    },
+    {
+      "id": "D04",
+      "topic": "Existing-account identity and recovery",
+      "status": "pending_maintainer_decision",
+      "required_decision": "Choose asset migration or a reviewed address-preserving authentication policy; define possession, rotation, revocation, recovery, domain, nonce and historical-state semantics. WP03 is design work, not approval."
+    },
+    {
+      "id": "D05",
+      "topic": "Governance and release authority",
+      "status": "pending_maintainer_decision",
+      "required_decision": "Name protocol, network-operator, package-publishing and ecosystem signoff owners, the required stake/system-package approvals, and the activation/recovery process."
+    },
+    {
+      "id": "D06",
+      "topic": "Supported ecosystem and service objectives",
+      "status": "pending_maintainer_decision",
+      "required_decision": "Approve client/platform/network combinations, measured resource/gas limits, SLOs, compatibility windows and retirement rules."
+    }
+  ],
+  "sources": [
+    {
+      "id": "S01",
+      "kind": "repository_source",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/crates/mgo-sdk/src/lib.rs",
+      "locator": "MGO_DEVNET_URL and MGO_TESTNET_URL",
+      "finding": "The frozen Rust SDK names devnet and the legacy testnet endpoint; it does not establish the current deployment."
+    },
+    {
+      "id": "S02",
+      "kind": "repository_documentation",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/mgo-ecology/docs/docs/references/sdk/rust-sdk.mdx",
+      "finding": "Repository documentation lists devnet and the legacy testnet endpoint."
+    },
+    {
+      "id": "S03",
+      "kind": "npm_registry_metadata",
+      "url": "https://registry.npmjs.org/@mgonetwork%2Fmango.js/latest",
+      "observed_version": "2.1.0",
+      "finding": "Published SDK metadata identifies a public npm maintainer, not a confirmed source repository or release approver."
+    },
+    {
+      "id": "S04",
+      "kind": "integrity_checked_published_artifact",
+      "url": "https://registry.npmjs.org/@mgonetwork/mango.js/-/mango.js-2.1.0.tgz",
+      "integrity_verified": true,
+      "sha256": "233f38adf73bba0d668fbe75791b1e8df07facb1235a37a10192ae01c7abde70",
+      "locator": "package/src/client/network.ts",
+      "finding": "mainnet -> mainnet.mangonet.io; testnet -> fullnode.testnet2.mangonetwork.io; mirrortestnet -> fullnode.testnet.mangonetwork.io; devnet -> fullnode.devnet.mangonetwork.io. The archive was inspected as data; no package scripts were executed."
+    },
+    {
+      "id": "S05",
+      "kind": "github_public_repository_search",
+      "url": "https://github.com/orgs/MangoNet-Labs/repositories",
+      "finding": "The read-only organization inventory returned the core repository and separate Go, Java, Dart, genesis, contracts, audits and demo repositories. It did not establish a public TS SDK, official wallet, or explorer source/release owner."
+    },
+    {
+      "id": "S06",
+      "kind": "official_sdk_readme",
+      "url": "https://github.com/MangoNet-Labs/mgo-go-sdk/blob/main/README.md",
+      "blob_sha": "180e233aa17f9302bdd72a1836bb3e137c0e842e",
+      "finding": "The README calls this the official Go SDK and documents Ed25519 and Secp256k1. ML-DSA interoperability and publishing authority were not verified."
+    },
+    {
+      "id": "S07",
+      "kind": "official_sdk_readme",
+      "url": "https://github.com/MangoNet-Labs/mgo-java-sdk/blob/main/README.md",
+      "blob_sha": "40d2c241ec293ef972925fc27dbf5654d273d5b1",
+      "finding": "The README describes an official SDK maintained by MangoNet Labs; Java 21, Maven 3.9+, and coordinates io.mangonet:mgo4j:1.0.0 are documentation claims, not a verified release or ML-DSA compatibility result."
+    },
+    {
+      "id": "S08",
+      "kind": "official_sdk_readme",
+      "url": "https://github.com/MangoNet-Labs/mgo-dart-sdk/blob/main/README.md",
+      "blob_sha": "6467a9c5711f9775c05856aff9109508dfc3ba4c",
+      "finding": "The README describes an official SDK maintained by MangoNet Labs, links pub.dev/packages/mgo, and documents classical key types; ML-DSA interoperability and release authority remain unverified."
+    },
+    {
+      "id": "S09",
+      "kind": "repository_external_link",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/mgo-ecology/web-site/src/components/footers/index.tsx",
+      "locator": "links to https://mgoscan.com/",
+      "finding": "The website source links an external explorer service; explorer source and operator ownership were not established."
+    },
+    {
+      "id": "S10",
+      "kind": "repository_documentation",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/mgo-ecology/docs/docs/references/sdk/wallet-standard.mdx",
+      "finding": "Documents separate @mgonetwork wallet packages. This is not the official wallet implementation."
+    },
+    {
+      "id": "S11",
+      "kind": "repository_documentation",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/mgo-ecology/docs/docs/guide/developer/geting-started/local-network.md",
+      "finding": "References apps/wallet/README.md, but apps/wallet is absent from the frozen source tree."
+    },
+    {
+      "id": "S12",
+      "kind": "protocol_source",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/crates/mgo-core/src/authority.rs",
+      "locator": "is_protocol_version_supported and choose_protocol_version_and_system_packages",
+      "finding": "Source upgrade selection is stake-weighted, with matching nonempty system-package sets and a configured safety buffer. This is not confirmation of a live network governance approval process."
+    },
+    {
+      "id": "S13",
+      "kind": "public_protocol_source_and_local_poc",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/crates/mgo-protocol-config/src/lib.rs",
+      "finding": "The public baseline MAX is 3. The separate local PoC accepts experimental non-simulator version 4 for Chain::Unknown; the local commit is not asserted to exist in the public repository. These values do not identify the deployed devnet version.",
+      "local_poc_source": {
+        "commit": "0eaff256bcda74fc776925d664bdc13493019a15",
+        "repository_path": "crates/mgo-protocol-config/src/lib.rs",
+        "publication_status": "local_only"
+      }
+    },
+    {
+      "id": "S14",
+      "kind": "read_only_rpc_observation",
+      "url": "https://fullnode.devnet.mangonetwork.io",
+      "observed_at_utc": "2026-12-04T05:57:08.777618+00:00"
+    },
+    {
+      "id": "S15",
+      "kind": "read_only_rpc_observation",
+      "url": "https://fullnode.testnet2.mangonetwork.io",
+      "observed_at_utc": "2026-12-04T05:57:08.777782+00:00"
+    },
+    {
+      "id": "S16",
+      "kind": "read_only_rpc_observation",
+      "url": "https://mainnet.mangonet.io",
+      "observed_at_utc": "2026-12-04T05:57:08.778001+00:00"
+    },
+    {
+      "id": "S17",
+      "kind": "npm_registry_metadata",
+      "url": "https://registry.npmjs.org/@mgonetwork%2Fwallet-standard/latest",
+      "observed_at_utc": "2026-12-04T05:54:57.162626+00:00",
+      "observed_version": "2.0.0",
+      "response_body_sha256": "c26661fef7cef3dc95a2281cc475176c38a69a8389271993535245f64f52ecda",
+      "finding": "Public metadata identifies npm maintainer handle mgonetwork; authoritative source, named approval owner, installed usage and ML-DSA compatibility are not established."
+    },
+    {
+      "id": "S18",
+      "kind": "npm_registry_metadata",
+      "url": "https://registry.npmjs.org/@mgonetwork%2Fdapp-kit/latest",
+      "observed_at_utc": "2026-12-04T05:54:57.252232+00:00",
+      "observed_version": "2.0.2",
+      "response_body_sha256": "358b5fb010517b9d73825b8f7006574087f483eb5e27f18848c3e68b389cd784",
+      "finding": "Public metadata identifies npm maintainer handle mgonetwork; authoritative source, named approval owner, installed usage and ML-DSA compatibility are not established."
+    },
+    {
+      "id": "S19",
+      "kind": "npm_registry_metadata",
+      "url": "https://registry.npmjs.org/@mgonetwork%2Fwallet-kit/latest",
+      "observed_at_utc": "2026-12-04T05:54:57.298988+00:00",
+      "observed_version": "2.0.3",
+      "response_body_sha256": "1dec0f198b2bd1cfd79d886cf8327ec10235326061f1c2e2651b5da6adbcf204",
+      "finding": "Public metadata identifies npm maintainer handle mgonetwork; authoritative source, named approval owner, installed usage and ML-DSA compatibility are not established."
+    },
+    {
+      "id": "S20",
+      "kind": "npm_registry_metadata",
+      "url": "https://registry.npmjs.org/@mgonetwork%2Fledgerjs-hw-app-mgo/latest",
+      "observed_at_utc": "2026-12-04T05:54:57.647526+00:00",
+      "observed_version": "1.0.0",
+      "response_body_sha256": "c3eea4c1e594f549acc86168f334bf3a07d53598ad2d53dbe88f0de55f66189d",
+      "finding": "Public metadata identifies npm maintainer handle mgonetwork; authoritative source, named approval owner, installed usage and ML-DSA compatibility are not established."
+    },
+    {
+      "id": "S21",
+      "kind": "repository_source",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/crates/mgo-types/src/crypto.rs",
+      "git_blob_sha": "80070a51686eeb683081ad184ac6a038163aecb6",
+      "finding": "Classical account, validator and network signature aliases have different roles; the local account PoC does not replace all signature systems."
+    },
+    {
+      "id": "S22",
+      "kind": "repository_source",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/crates/mgo-json-rpc-api/src/write.rs",
+      "git_blob_sha": "210263324af557978a7a13b5f14dd252c96b15b7",
+      "finding": "Transaction submission is defined separately from the SDK; new codec support requires compatible service builds."
+    },
+    {
+      "id": "S23",
+      "kind": "repository_source",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/crates/mgo-graphql-rpc/src/mutation.rs",
+      "git_blob_sha": "a92155bb4c51df95249dbf9ac4985ed8375d3764",
+      "finding": "Mutation signature inputs decode through GenericSignature::from_bytes; schema shape alone does not verify compatible builds or feature policy."
+    },
+    {
+      "id": "S24",
+      "kind": "repository_source",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/crates/mgo-indexer/src/store/pg_indexer_store.rs",
+      "git_blob_sha": "5c3041e3bc656c098f4b1f4d98c139bbcd9f5430",
+      "finding": "Stored raw_transaction bytes are decoded as SenderSignedData; compatible readers must precede new formats."
+    },
+    {
+      "id": "S25",
+      "kind": "repository_source",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/crates/mgo-rosetta/src/construction.rs",
+      "git_blob_sha": "d3fbfc5910bf73e27629eaccfe32b493b7dfd772",
+      "finding": "Payload construction declares Ed25519 and combine matches Ed25519 or Ecdsa before VerifyParams::default validation."
+    },
+    {
+      "id": "S26",
+      "kind": "repository_source",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/crates/mgo-faucet/src/faucet/simple_faucet.rs",
+      "git_blob_sha": "a0a2885c985d90744f3410b2db13ccd2d77c2275",
+      "finding": "Faucet funding takes recipient MgoAddress; giving gas to a new address does not itself require changing the faucet operator signer."
+    },
+    {
+      "id": "S27",
+      "kind": "repository_source",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/crates/mgo-bridge/src/crypto.rs",
+      "git_blob_sha": "16b308c1fae446cef6a6151d1408b11aedd7616a",
+      "finding": "BridgeAuthorityKeyPair is Secp256k1KeyPair and bridge attestation is separate from user transaction authentication."
+    },
+    {
+      "id": "S28",
+      "kind": "repository_source",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/crates/mgo-bridge/src/test_utils.rs",
+      "git_blob_sha": "7bc61027748ff9df599406c4ddf727ef4ed544fc",
+      "finding": "publish_bridge_package refers to examples/move/bridge, absent from the frozen source; compatible contract provenance is unresolved."
+    },
+    {
+      "id": "S29",
+      "kind": "repository_source",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/mgo-execution/latest/mgo-move-natives/src/lib.rs",
+      "git_blob_sha": "93776f904e91265b5d0883e07e7e544d043c31e3",
+      "finding": "Move native registration is a separate framework/runtime interface; adding contract-level verification requires its own implementation and cost policy."
+    },
+    {
+      "id": "S30",
+      "kind": "repository_source",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/.github/workflows/ci.yml",
+      "git_blob_sha": "34692b5717c38990416abd73af2aa1d2674baea0",
+      "finding": "Repository CI does not establish a complete approved PQ network/client release pipeline."
+    },
+    {
+      "id": "S31",
+      "kind": "repository_source",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/crates/mgo-keys/src/keystore.rs",
+      "git_blob_sha": "715ed29ec09ebdfc07e94811f9dc9381c53da35b",
+      "finding": "The production keystore boundary is distinct from the local PoC disposable seed-file interface."
+    },
+    {
+      "id": "S32",
+      "kind": "repository_source",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/mgo-ecology/cross/package.json",
+      "git_blob_sha": "607c67a72e1613b3b2798fd7308753a90eda01dc",
+      "finding": "Application consumes external @mgonetwork SDK and wallet packages; it is not their source."
+    },
+    {
+      "id": "S33",
+      "kind": "repository_source",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/mgo-ecology/swap/package.json",
+      "git_blob_sha": "8ed1cd9a6682b527d0b405b87c7ddb40644c6c4b",
+      "finding": "Consumer package references include external or missing workspace dependencies; they do not supply the SDK or wallet implementation."
+    },
+    {
+      "id": "S34",
+      "kind": "repository_source",
+      "url": "https://github.com/MangoNet-Labs/mango/blob/257fb4a17e152cc9b13093f1f2c02770793516f4/crates/mgo-keys/src/key_derive.rs",
+      "git_blob_sha": "9e2ea03d5f0b7e5f88b6b60c4eeeac63b50bf64a",
+      "finding": "Classical derivation interfaces require an explicit production migration and derivation decision for another algorithm."
+    }
+  ],
+  "external_evidence_bundle_files": [
+    "network-observations.json",
+    "network-consistency-checks.json",
+    "rpc-responses/*.json",
+    "http-source-observations.json",
+    "npm-sdk-artifact-inspection.json",
+    "github-organization-inventory.json",
+    "github-sdk-repositories.json",
+    "github-sdk-readme-provenance.json",
+    "repository-source-locators.json"
+  ],
+  "unknowns": [
+    "Exact binaries, source commits and dependency manifests deployed on all live networks.",
+    "The authoritative implementation of devnet protocol versions 4 through 6 relative to the frozen source baseline.",
+    "Named network/governance approvers, current authority capability votes and activation schedules.",
+    "Authoritative version-controlled source and publishing permissions for the TS SDK, official wallets, explorer and hardware firmware.",
+    "Actual installed wallet, SDK, explorer, custody and bridge operator versions and ML-DSA support.",
+    "Production SLOs, algorithm resource/gas policy and approved account migration/recovery model."
+  ],
+  "acceptance_state": {
+    "read_only_inventory_evidence": "prepared",
+    "maintainer_scope_and_allocations": "pending",
+    "client_interoperability": "pending",
+    "production_readiness": "not_established"
+  }
+}

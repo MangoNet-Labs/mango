@@ -38,3 +38,6 @@ fastcrypto-zkp.workspace = true
 [dev-dependencies]
 mgo-json-rpc-api.workspace = true
 mgo-macros.workspace = true
+
+[features]
+mldsa65-poc = ["mgo-node/mldsa65-poc"]

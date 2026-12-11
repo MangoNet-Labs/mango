@@ -1,2 +1,4 @@
 [toolchain]
-channel = "1.75"
+channel = "1.100.1"
+profile = "minimal"
+components = ["rustfmt"]

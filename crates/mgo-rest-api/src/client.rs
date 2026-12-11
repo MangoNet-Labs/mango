@@ -53,6 +53,12 @@ impl Client {
         self.bcs(response).await
     }
 
+    /// Fetch the certified checkpoint summary for one checkpoint sequence number.
+    ///
+    /// The server handler for `GET /checkpoints/{checkpoint}` (`get_checkpoint`)
+    /// answers with axum's `Json`, i.e. `application/json`, so this request asks
+    /// for JSON and decodes JSON. (BCS decoding here would try to parse a JSON
+    /// body as BCS and always fail.)
     pub async fn get_checkpoint_summary(
         &self,
         checkpoint_sequence_number: CheckpointSequenceNumber,
@@ -62,11 +68,11 @@ impl Client {
         let response = self
             .inner
             .get(url)
-            .header(reqwest::header::ACCEPT, crate::APPLICATION_BCS)
+            .header(reqwest::header::ACCEPT, crate::APPLICATION_JSON)
             .send()
             .await?;
 
-        self.bcs(response).await
+        self.json(response).await
     }
 
     pub async fn get_object(&self, object_id: ObjectID) -> Result<Object> {

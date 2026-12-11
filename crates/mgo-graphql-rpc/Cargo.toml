@@ -83,4 +83,5 @@ tower.workspace = true
 [features]
 default = ["pg_backend"]
 pg_integration = []
+mldsa65-poc = ["mgo-sdk/mldsa65-poc", "test-cluster/mldsa65-poc"]
 pg_backend = []

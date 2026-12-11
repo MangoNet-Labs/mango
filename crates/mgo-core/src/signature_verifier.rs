@@ -21,7 +21,7 @@ use mgo_types::transaction::SenderSignedData;
 use mgo_types::{
     committee::Committee,
     crypto::{AuthoritySignInfoTrait, VerificationObligation},
-    digests::CertificateDigest,
+    digests::{CertificateDigest, ChainIdentifier},
     error::{MgoError, MgoResult},
     message_envelope::{AuthenticatedMessage, Message},
     messages_checkpoint::SignedCheckpointSummary,
@@ -105,6 +105,9 @@ pub struct SignatureVerifier {
     /// Params that contains a list of supported providers for ZKLogin and the environment (prod/test) the code runs in.
     zk_login_params: ZkLoginParams,
 
+    allow_mldsa65: bool,
+    mldsa65_v1_chain: Option<ChainIdentifier>,
+
     queue: Mutex<CertBuffer>,
     pub metrics: Arc<SignatureVerifierMetrics>,
 }
@@ -156,7 +159,35 @@ impl SignatureVerifier {
                 verify_legacy_zklogin_address,
                 accept_zklogin_in_multisig,
             },
+            allow_mldsa65: false,
+            mldsa65_v1_chain: None,
         }
+    }
+
+    pub fn with_mldsa65_policy(mut self, allow_mldsa65: bool) -> Self {
+        let allow_mldsa65 = cfg!(feature = "mldsa65-poc") && allow_mldsa65;
+        if self.allow_mldsa65 != allow_mldsa65 {
+            self.clear_signature_cache();
+        }
+        self.allow_mldsa65 = allow_mldsa65;
+        self
+    }
+
+    pub fn with_mldsa65_v1_policy(mut self, chain: Option<ChainIdentifier>) -> Self {
+        let chain = if cfg!(all(feature = "mldsa65-poc", not(msim))) {
+            chain
+        } else {
+            None
+        };
+        if self.mldsa65_v1_chain != chain {
+            self.clear_signature_cache();
+        }
+        self.mldsa65_v1_chain = chain;
+        self
+    }
+
+    fn check_pq_policy(&self, tx: &SenderSignedData) -> MgoResult {
+        check_mldsa65_policy(tx, self.allow_mldsa65, self.mldsa65_v1_chain)
     }
 
     pub fn new(
@@ -184,6 +215,9 @@ impl SignatureVerifier {
         certs: Vec<CertifiedTransaction>,
         checkpoints: Vec<SignedCheckpointSummary>,
     ) -> MgoResult {
+        for cert in &certs {
+            self.check_pq_policy(cert.data())?;
+        }
         let certs: Vec<_> = certs
             .into_iter()
             .filter(|cert| !self.certificate_cache.is_cached(&cert.certificate_digest()))
@@ -202,6 +236,7 @@ impl SignatureVerifier {
 
     /// Verifies one cert asynchronously, in a batch.
     pub async fn verify_cert(&self, cert: CertifiedTransaction) -> MgoResult<VerifiedCertificate> {
+        self.check_pq_policy(cert.data())?;
         let cert_digest = cert.certificate_digest();
         if self.certificate_cache.is_cached(&cert_digest) {
             return Ok(VerifiedCertificate::new_unchecked(cert));
@@ -217,6 +252,7 @@ impl SignatureVerifier {
         &self,
         cert: CertifiedTransaction,
     ) -> MgoResult<VerifiedCertificate> {
+        self.check_pq_policy(cert.data())?;
         // this is the only innocent error we are likely to encounter - filter it before we poison
         // a whole batch.
         if cert.auth_sig().epoch != self.committee.epoch() {
@@ -226,6 +262,11 @@ impl SignatureVerifier {
             });
         }
 
+        if cert.data().has_mldsa65_v1_sig() {
+            // This entry point can be called directly. Enforce the chain-bound
+            // user proof before the batch path verifies validator signatures.
+            self.verify_tx(cert.data())?;
+        }
         self.verify_cert_inner(cert).await
     }
 
@@ -290,8 +331,12 @@ impl SignatureVerifier {
     async fn process_queue(&self, buffer: CertBuffer) {
         let committee = self.committee.clone();
         let metrics = self.metrics.clone();
+        let allow_mldsa65 = self.allow_mldsa65;
+        let mldsa65_v1_chain = self.mldsa65_v1_chain;
         Handle::current()
-            .spawn_blocking(move || Self::process_queue_sync(committee, metrics, buffer))
+            .spawn_blocking(move || {
+                Self::process_queue_sync(committee, metrics, buffer, allow_mldsa65, mldsa65_v1_chain)
+            })
             .await
             .expect("Spawn blocking should not fail");
     }
@@ -300,10 +345,14 @@ impl SignatureVerifier {
         committee: Arc<Committee>,
         metrics: Arc<SignatureVerifierMetrics>,
         buffer: CertBuffer,
+        allow_mldsa65: bool,
+        mldsa65_v1_chain: Option<ChainIdentifier>,
     ) {
         let _scope = monitored_scope("BatchCertificateVerifier::process_queue");
 
-        let results = batch_verify_certificates(&committee, &buffer.certs);
+        let results = batch_verify_certificates_with_mldsa65_policy(
+            &committee, &buffer.certs, allow_mldsa65, mldsa65_v1_chain,
+        );
         izip!(
             results.into_iter(),
             buffer.certs.into_iter(),
@@ -349,6 +398,7 @@ impl SignatureVerifier {
     }
 
     pub fn verify_tx(&self, signed_tx: &SenderSignedData) -> MgoResult {
+        self.check_pq_policy(signed_tx)?;
         self.signed_data_cache.is_verified(
             signed_tx.full_message_digest(),
             || {
@@ -360,7 +410,9 @@ impl SignatureVerifier {
                     self.zk_login_params.env.clone(),
                     self.zk_login_params.verify_legacy_zklogin_address,
                     self.zk_login_params.accept_zklogin_in_multisig,
-                );
+                )
+                .with_mldsa65(self.allow_mldsa65)
+                .with_mldsa65_v1(self.mldsa65_v1_chain);
                 signed_tx.verify_message_signature(&verify_params)
             },
             || Ok(()),
@@ -502,6 +554,34 @@ pub fn batch_verify_certificates(
     committee: &Committee,
     certs: &[CertifiedTransaction],
 ) -> Vec<MgoResult> {
+    batch_verify_certificates_with_mldsa65_policy(committee, certs, false, None)
+}
+
+fn check_mldsa65_policy(
+    signed_tx: &SenderSignedData,
+    allow_mldsa65: bool,
+    mldsa65_v1_chain: Option<ChainIdentifier>,
+) -> MgoResult {
+    if signed_tx.has_mldsa65_sig() && !allow_mldsa65 {
+        return Err(MgoError::UnsupportedFeatureError {
+            error: "ML-DSA-65 authentication is not enabled for this epoch".to_string(),
+        });
+    }
+    if signed_tx.has_mldsa65_v1_sig() && mldsa65_v1_chain.is_none() {
+        return Err(MgoError::UnsupportedFeatureError {
+            error: "ML-DSA-65 V1 authentication is not enabled for this epoch".to_string(),
+        });
+    }
+    signed_tx.check_mldsa65_v1_shape()?;
+    Ok(())
+}
+
+fn batch_verify_certificates_with_mldsa65_policy(
+    committee: &Committee,
+    certs: &[CertifiedTransaction],
+    allow_mldsa65: bool,
+    mldsa65_v1_chain: Option<ChainIdentifier>,
+) -> Vec<MgoResult> {
     // certs.data() is assumed to be verified already by the caller.
     let verify_params = VerifyParams::new(
         Default::default(),
@@ -509,8 +589,10 @@ pub fn batch_verify_certificates(
         Default::default(),
         true,
         true,
-    );
-    match batch_verify(committee, certs, &[]) {
+    )
+    .with_mldsa65(allow_mldsa65)
+    .with_mldsa65_v1(mldsa65_v1_chain);
+    let results = match batch_verify(committee, certs, &[]) {
         Ok(_) => vec![Ok(()); certs.len()],
 
         // Verify one by one to find which certs were invalid.
@@ -522,7 +604,15 @@ pub fn batch_verify_certificates(
             .collect(),
 
         Err(e) => vec![Err(e)],
-    }
+    };
+    results
+        .into_iter()
+        .zip(certs)
+        .map(|(result, cert)| {
+            check_mldsa65_policy(cert.data(), allow_mldsa65, mldsa65_v1_chain)?;
+            result
+        })
+        .collect()
 }
 
 fn batch_verify(
@@ -624,5 +714,283 @@ impl<D: Hash + Eq + Copy> VerifiedDigestCache<D> {
     pub fn clear(&self) {
         let mut inner = self.inner.write();
         inner.clear();
+    }
+}
+
+#[cfg(all(test, feature = "mldsa65-poc", not(msim)))]
+mod mldsa65_policy_tests {
+    use super::*;
+    use fastcrypto::traits::KeyPair;
+    use mgo_protocol_config::{Chain, ProtocolConfig, ProtocolVersion};
+    use mgo_types::{
+        base_types::{random_object_ref, MgoAddress},
+        crypto::{AuthorityKeyPair, AuthorityPublicKeyBytes},
+        digests::CheckpointDigest,
+        mldsa65_authenticator::Mldsa65KeyPair,
+        mldsa65_v1_authenticator::Mldsa65V1KeyPair,
+        transaction::{
+            SignedTransaction, Transaction, TransactionData, VersionedProtocolMessage,
+            TEST_ONLY_GAS_UNIT_FOR_TRANSFER,
+        },
+    };
+    use shared_crypto::intent::IntentMessage;
+
+    fn pq_transaction(seed: u8) -> Transaction {
+        let key = Mldsa65KeyPair::from_seed(&[seed; 32]);
+        let data = TransactionData::new_transfer(
+            MgoAddress::random_for_testing_only(),
+            random_object_ref(),
+            key.address(),
+            random_object_ref(),
+            TEST_ONLY_GAS_UNIT_FOR_TRANSFER * 10,
+            10,
+        );
+        let signature = key
+            .sign_secure(&IntentMessage::new(Intent::mgo_transaction(), &data))
+            .unwrap();
+        Transaction::from_generic_sig_data(data, vec![signature.into()])
+    }
+
+    fn certificate(
+        transaction: &Transaction,
+        committee: &Committee,
+        keys: &[AuthorityKeyPair],
+    ) -> CertifiedTransaction {
+        certificate_with_params(
+            transaction,
+            committee,
+            keys,
+            &VerifyParams::default().with_mldsa65(true),
+        )
+    }
+
+    fn certificate_with_params(
+        transaction: &Transaction,
+        committee: &Committee,
+        keys: &[AuthorityKeyPair],
+        params: &VerifyParams,
+    ) -> CertifiedTransaction {
+        let signatures = keys
+            .iter()
+            .take((keys.len() * 2 + 2) / 3)
+            .map(|key| {
+                SignedTransaction::new(
+                    committee.epoch(),
+                    transaction.clone().into_data(),
+                    key,
+                    AuthorityPublicKeyBytes::from(key.public()),
+                )
+                .auth_sig()
+                .clone()
+            })
+            .collect();
+        let certificate =
+            CertifiedTransaction::new(transaction.clone().into_data(), signatures, committee)
+                .unwrap();
+        certificate
+            .verify_signatures_authenticated(committee, params)
+            .unwrap();
+        certificate
+    }
+
+    fn verifier(committee: Arc<Committee>) -> SignatureVerifier {
+        SignatureVerifier::new_with_batch_size(
+            committee,
+            2,
+            SignatureVerifierMetrics::new(&Registry::new()),
+            Vec::new(),
+            ZkLoginEnv::Test,
+            true,
+            true,
+        )
+    }
+
+    fn assert_policy_rejected<T>(result: MgoResult<T>) {
+        assert!(matches!(
+            result,
+            Err(MgoError::UnsupportedFeatureError { .. })
+        ));
+    }
+
+    fn v1_transaction() -> (Transaction, ChainIdentifier, ChainIdentifier) {
+        let genesis = [0x61; 32];
+        let mut other_genesis = genesis;
+        other_genesis[31] = 0x62;
+        let chain = ChainIdentifier::from(CheckpointDigest::new(genesis));
+        let other_chain = ChainIdentifier::from(CheckpointDigest::new(other_genesis));
+        assert_eq!(chain.to_string(), other_chain.to_string());
+        let key = Mldsa65V1KeyPair::from_seed(&[0x21; 32]);
+        let data = TransactionData::new_transfer(
+            MgoAddress::random_for_testing_only(),
+            random_object_ref(),
+            key.address(),
+            random_object_ref(),
+            TEST_ONLY_GAS_UNIT_FOR_TRANSFER * 10,
+            10,
+        );
+        let sig = key.sign_transaction(&chain, &data).unwrap();
+        (Transaction::from_generic_sig_data(data, vec![sig.into()]), chain, other_chain)
+    }
+
+    #[test]
+    fn v1_uses_the_full_genesis_and_separate_epoch_policy() {
+        let (tx, chain, other_chain) = v1_transaction();
+        let (committee, _) = Committee::new_simple_test_committee();
+        let verifier = verifier(Arc::new(committee));
+        let data = tx.data();
+        assert_policy_rejected(verifier.verify_tx(data));
+        let verifier = verifier.with_mldsa65_policy(true);
+        assert_policy_rejected(verifier.verify_tx(data));
+        let verifier = verifier.with_mldsa65_v1_policy(Some(chain));
+        verifier.verify_tx(data).unwrap();
+        verifier.verify_tx(data).unwrap();
+        let digest = data.full_message_digest();
+        assert!(verifier.signed_data_cache.is_cached(&digest));
+        let verifier = verifier.with_mldsa65_v1_policy(Some(other_chain));
+        assert!(!verifier.signed_data_cache.is_cached(&digest));
+        assert!(matches!(verifier.verify_tx(data), Err(MgoError::InvalidSignature { .. })));
+
+        for network in [Chain::Unknown, Chain::Testnet, Chain::Mainnet] {
+            let old = ProtocolConfig::get_for_version(4.into(), network);
+            assert_policy_rejected(data.validity_check(&old));
+            let local = ProtocolConfig::get_for_version(ProtocolVersion::LOCAL_MLDSA65_V1, network);
+            if network == Chain::Unknown {
+                data.validity_check(&local).unwrap();
+                assert_policy_rejected(pq_transaction(7).data().validity_check(&local));
+            } else {
+                assert_policy_rejected(data.validity_check(&local));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn v1_certificate_paths_require_the_chain_bound_user_proof() {
+        let (tx, chain, other_chain) = v1_transaction();
+        let (committee, keys) = Committee::new_simple_test_committee();
+        let cert = certificate_with_params(
+            &tx, &committee, &keys, &VerifyParams::default().with_mldsa65_v1(Some(chain)),
+        );
+        let verifier = verifier(Arc::new(committee)).with_mldsa65_v1_policy(Some(chain));
+        verifier.verify_cert(cert.clone()).await.unwrap();
+        assert!(verifier.certificate_cache.is_cached(&cert.certificate_digest()));
+        let verifier = verifier.with_mldsa65_v1_policy(Some(other_chain));
+        assert!(!verifier.certificate_cache.is_cached(&cert.certificate_digest()));
+        assert!(verifier.verify_cert_skip_cache(cert.clone()).await.is_err());
+        assert!(verifier.verify_cert(cert.clone()).await.is_err());
+        let verifier = verifier.with_mldsa65_v1_policy(None);
+        verifier.certificate_cache.cache_digest(cert.certificate_digest());
+        assert_policy_rejected(verifier.verify_cert(cert.clone()).await);
+        assert_policy_rejected(verifier.verify_certs_and_checkpoints(vec![cert], Vec::new()));
+    }
+
+    #[test]
+    fn pq_transaction_requires_v4_unknown_chain_configuration() {
+        let transaction = pq_transaction(7);
+        assert!(transaction.data().has_mldsa65_sig());
+        for chain in [Chain::Unknown, Chain::Mainnet, Chain::Testnet] {
+            for version in 1..=4 {
+                let config = ProtocolConfig::get_for_version(version.into(), chain);
+                let result = transaction.check_version_supported(&config);
+                if version == 4 && chain == Chain::Unknown {
+                    result.unwrap();
+                    transaction.data().validity_check(&config).unwrap();
+                } else {
+                    assert_policy_rejected(result);
+                    assert_policy_rejected(transaction.data().validity_check(&config));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn pq_policy_is_checked_before_signed_data_cache_hits() {
+        let (committee, _) = Committee::new_simple_test_committee();
+        let transaction = pq_transaction(7);
+        let verifier = verifier(Arc::new(committee));
+        assert!(!verifier.allow_mldsa65);
+        assert_policy_rejected(verifier.verify_tx(transaction.data()));
+
+        let verifier = verifier.with_mldsa65_policy(true);
+        verifier.verify_tx(transaction.data()).unwrap();
+        verifier.verify_tx(transaction.data()).unwrap();
+        let digest = transaction.data().full_message_digest();
+        assert!(verifier.signed_data_cache.is_cached(&digest));
+
+        let verifier = verifier.with_mldsa65_policy(false);
+        assert!(!verifier.signed_data_cache.is_cached(&digest));
+        verifier.signed_data_cache.cache_digest(digest);
+        assert_policy_rejected(verifier.verify_tx(transaction.data()));
+    }
+
+    #[tokio::test]
+    async fn pq_policy_is_checked_before_certificate_cache_hits() {
+        let (committee, keys) = Committee::new_simple_test_committee();
+        let transaction = pq_transaction(7);
+        let certificate = certificate(&transaction, &committee, &keys);
+        let verifier = verifier(Arc::new(committee)).with_mldsa65_policy(true);
+        verifier
+            .verify_certs_and_checkpoints(vec![certificate.clone()], Vec::new())
+            .unwrap();
+        assert!(verifier
+            .certificate_cache
+            .is_cached(&certificate.certificate_digest()));
+
+        let verifier = verifier.with_mldsa65_policy(false);
+        assert!(!verifier
+            .certificate_cache
+            .is_cached(&certificate.certificate_digest()));
+        verifier
+            .certificate_cache
+            .cache_digest(certificate.certificate_digest());
+        assert_policy_rejected(verifier.verify_cert(certificate.clone()).await);
+        assert_policy_rejected(verifier.verify_cert_skip_cache(certificate.clone()).await);
+        assert_policy_rejected(
+            verifier.verify_certs_and_checkpoints(vec![certificate], Vec::new()),
+        );
+    }
+
+    #[tokio::test]
+    async fn pq_batch_fallback_preserves_the_epoch_policy() {
+        let (committee, keys) = Committee::new_simple_test_committee();
+        let first = certificate(&pq_transaction(7), &committee, &keys);
+        let mut second = certificate(&pq_transaction(8), &committee, &keys);
+        *second.auth_sig_mut_for_testing() = first.auth_sig().clone();
+        let certificates = vec![first.clone(), second.clone()];
+        assert!(batch_verify(&committee, &certificates, &[]).is_err());
+
+        let results =
+            batch_verify_certificates_with_mldsa65_policy(&committee, &certificates, true, None);
+        results[0].as_ref().unwrap();
+        assert!(results[1].is_err());
+        for result in batch_verify_certificates(&committee, &certificates) {
+            assert_policy_rejected(result);
+        }
+
+        let verifier = verifier(Arc::new(committee)).with_mldsa65_policy(true);
+        let (first_result, second_result) =
+            tokio::join!(verifier.verify_cert(first), verifier.verify_cert(second));
+        first_result.unwrap();
+        assert!(second_result.is_err());
+    }
+
+    #[test]
+    fn pq_policy_and_cache_are_fresh_for_a_new_epoch() {
+        let (committee, _) = Committee::new_simple_test_committee();
+        let transaction = pq_transaction(7);
+        let next_committee = Committee::new(
+            committee.epoch() + 1,
+            committee.voting_rights.iter().copied().collect(),
+        );
+        let first = verifier(Arc::new(committee)).with_mldsa65_policy(true);
+        first.verify_tx(transaction.data()).unwrap();
+        let digest = transaction.data().full_message_digest();
+        assert!(first.signed_data_cache.is_cached(&digest));
+
+        let next = verifier(Arc::new(next_committee));
+        assert!(!next.signed_data_cache.is_cached(&digest));
+        assert_policy_rejected(next.verify_tx(transaction.data()));
+        next.with_mldsa65_policy(true)
+            .verify_tx(transaction.data())
+            .unwrap();
     }
 }

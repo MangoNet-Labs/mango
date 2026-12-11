@@ -515,7 +515,7 @@ webpki = { version = "0.101.0", package = "rustls-webpki", features = [
 ] }
 x509-parser = "0.14.0"
 zstd = "0.12.3"
-zeroize = "1.6.0"
+zeroize = "1.9.2"
 versions = "4.1.0"
 
 # Move dependencies

@@ -71,6 +71,10 @@ const BLOCKED_MOVE_FUNCTIONS: [(ObjectID, &str, &str); 0] = [];
 #[path = "unit_tests/messages_tests.rs"]
 mod messages_tests;
 
+#[cfg(all(test, feature = "mldsa65-poc", not(msim)))]
+#[path = "unit_tests/mldsa65_transaction_tests.rs"]
+mod mldsa65_transaction_tests;
+
 #[derive(Debug, PartialEq, Eq, Hash, Clone, Serialize, Deserialize)]
 pub enum CallArg {
     // contains no structs or objects
@@ -2126,6 +2130,41 @@ impl SenderSignedData {
         self.tx_signatures().iter().any(|sig| sig.is_zklogin())
     }
 
+    pub fn has_mldsa65_sig(&self) -> bool {
+        self.0
+            .iter()
+            .any(|tx| tx.tx_signatures.iter().any(|sig| sig.is_mldsa65()))
+    }
+
+    pub fn has_mldsa65_v1_sig(&self) -> bool {
+        #[cfg(feature = "mldsa65-poc")]
+        {
+            self.0
+                .iter()
+                .any(|tx| tx.tx_signatures.iter().any(GenericSignature::is_mldsa65_v1))
+        }
+        #[cfg(not(feature = "mldsa65-poc"))]
+        {
+            false
+        }
+    }
+
+    /// Enforce the V1 profile before consulting cached signature results.
+    pub fn check_mldsa65_v1_shape(&self) -> MgoResult {
+        if self.has_mldsa65_v1_sig() {
+            fp_ensure!(
+                self.0.len() == 1
+                    && self.tx_signatures().len() == 1
+                    && matches!(self.transaction_data().kind(), TransactionKind::ProgrammableTransaction(_))
+                    && self.transaction_data().sender() == self.transaction_data().gas_owner(),
+                MgoError::UnsupportedFeatureError {
+                    error: "ML-DSA-65 V1 requires one authenticator on a self-funded programmable transaction".to_owned(),
+                }
+            );
+        }
+        Ok(())
+    }
+
     pub fn has_upgraded_multisig(&self) -> bool {
         self.tx_signatures()
             .iter()
@@ -2176,6 +2215,11 @@ impl SenderSignedData {
 
         self.verify_user_input()?;
 
+        #[cfg(feature = "mldsa65-poc")]
+        if self.has_mldsa65_sig() || self.has_mldsa65_v1_sig() {
+            self.check_version_supported(config)?;
+        }
+
         let tx_data = self.transaction_data();
         tx_data
             .check_version_supported(config)
@@ -2209,6 +2253,24 @@ impl VersionedProtocolMessage for SenderSignedData {
                     if !protocol_config.supports_upgraded_multisig() {
                         return Err(MgoError::UnsupportedFeatureError {
                             error: "multisig format not enabled on this network".to_string(),
+                        });
+                    }
+                }
+                #[cfg(feature = "mldsa65-poc")]
+                GenericSignature::Mldsa65Authenticator(_) => {
+                    if !protocol_config.mldsa65_auth() {
+                        return Err(MgoError::UnsupportedFeatureError {
+                            error: "ML-DSA-65 authentication is not enabled on this network"
+                                .to_string(),
+                        });
+                    }
+                }
+                #[cfg(feature = "mldsa65-poc")]
+                GenericSignature::Mldsa65V1Authenticator(_) => {
+                    if !protocol_config.mldsa65_v1_auth() {
+                        return Err(MgoError::UnsupportedFeatureError {
+                            error: "ML-DSA-65 V1 authentication is not enabled on this network"
+                                .to_owned(),
                         });
                     }
                 }
@@ -2247,6 +2309,7 @@ impl Message for SenderSignedData {
                 )
             }
         );
+        self.check_mldsa65_v1_shape()?;
 
         // Verify signatures are well formed. Steps are ordered in asc complexity order
         // to minimize abuse.
@@ -2286,6 +2349,7 @@ impl Message for SenderSignedData {
 impl AuthenticatedMessage for SenderSignedData {
     // Checks that are required to be done outside cache.
     fn verify_uncached_checks(&self, verify_params: &VerifyParams) -> MgoResult {
+        self.check_mldsa65_v1_shape()?;
         for (signer, signature) in
             self.get_signer_sig_mapping(verify_params.verify_legacy_zklogin_address)?
         {
@@ -2303,6 +2367,7 @@ impl AuthenticatedMessage for SenderSignedData {
                 )
             }
         );
+        self.check_mldsa65_v1_shape()?;
         if self.intent_message().value.is_system_tx() {
             return Ok(());
         }
