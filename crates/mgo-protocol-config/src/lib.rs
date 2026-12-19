@@ -12,11 +12,12 @@ use tracing::{info, warn};
 
 /// The minimum and maximum protocol versions supported by this build.
 const MIN_PROTOCOL_VERSION: u64 = 1;
-const MAX_PROTOCOL_VERSION: u64 = 3;
+const MAX_PROTOCOL_VERSION: u64 = 4;
 
 // Record history of protocol version allocations here:
 //
 // Version 1: Original version.
+// Version 4: Enable additional borrow checks during execution.
 #[derive(Copy, Clone, Debug, Hash, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ProtocolVersion(u64);
 
@@ -279,6 +280,10 @@ struct FeatureFlags {
     // If true allow calling receiving_object_id function
     #[serde(skip_serializing_if = "is_false")]
     allow_receiving_object_id: bool,
+
+    // If true, perform additional borrow checks.
+    #[serde(skip_serializing_if = "is_false")]
+    additional_borrow_checks: bool,
 
     // Enable the poseidon hash function
     #[serde(skip_serializing_if = "is_false")]
@@ -866,6 +871,10 @@ impl ProtocolConfig {
 
     pub fn allow_receiving_object_id(&self) -> bool {
         self.feature_flags.allow_receiving_object_id
+    }
+
+    pub fn additional_borrow_checks(&self) -> bool {
+        self.feature_flags.additional_borrow_checks
     }
 
     pub fn receiving_objects_supported(&self) -> bool {
@@ -1630,6 +1639,9 @@ impl ProtocolConfig {
                     cfg.consensus_max_transactions_in_block_bytes = Some(6 * 1_024 * 1024);
                 }
                 3 => {}
+                4 => {
+                    cfg.feature_flags.additional_borrow_checks = true;
+                }
                 _ => panic!("unsupported version {:?}", version),
             }
         }
@@ -1833,6 +1845,20 @@ mod test {
     }
 
     #[test]
+    fn v4_only_enables_additional_borrow_checks() {
+        for chain in [Chain::Unknown, Chain::Mainnet, Chain::Testnet] {
+            let v3 = ProtocolConfig::get_for_version(ProtocolVersion::new(3), chain);
+            let v4 = ProtocolConfig::get_for_version(ProtocolVersion::new(4), chain);
+            assert!(!v3.additional_borrow_checks());
+            assert!(v4.additional_borrow_checks());
+            let mut expected = v3.feature_map();
+            expected.insert("additional_borrow_checks".to_owned(), true);
+            assert_eq!(v4.feature_map(), expected);
+            assert_eq!(v4.attr_map(), v3.attr_map());
+        }
+    }
+
+    #[test]
     fn test_getters() {
         let prot: ProtocolConfig =
             ProtocolConfig::get_for_version(ProtocolVersion::new(1), Chain::Unknown);
@@ -1876,9 +1902,9 @@ mod test {
             .lookup_attr("max_move_identifier_len".to_string())
             .is_none());
 
-        // But we did in version 9
+        // Mango enabled this in version 2.
         let prot: ProtocolConfig =
-            ProtocolConfig::get_for_version(ProtocolVersion::new(9), Chain::Unknown);
+            ProtocolConfig::get_for_version(ProtocolVersion::new(2), Chain::Unknown);
         assert!(
             prot.lookup_attr("max_move_identifier_len".to_string())
                 == Some(ProtocolConfigValue::u64(prot.max_move_identifier_len()))
