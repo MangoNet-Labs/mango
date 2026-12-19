@@ -29,12 +29,14 @@ use move_binary_format::{
     safe_assert, safe_unwrap, safe_unwrap_err,
 };
 use move_core_types::vm_status::StatusCode;
+use move_vm_config::verifier::VerifierConfig;
 use std::{
     collections::{BTreeSet, HashMap},
     num::NonZeroU64,
 };
 
 struct ReferenceSafetyAnalysis<'a> {
+    config: &'a VerifierConfig,
     resolver: &'a BinaryIndexedView<'a>,
     function_view: &'a FunctionView<'a>,
     name_def_map: &'a HashMap<IdentifierIndex, FunctionDefinitionIndex>,
@@ -43,11 +45,13 @@ struct ReferenceSafetyAnalysis<'a> {
 
 impl<'a> ReferenceSafetyAnalysis<'a> {
     fn new(
+        config: &'a VerifierConfig,
         resolver: &'a BinaryIndexedView<'a>,
         function_view: &'a FunctionView<'a>,
         name_def_map: &'a HashMap<IdentifierIndex, FunctionDefinitionIndex>,
     ) -> Self {
         Self {
+            config,
             resolver,
             function_view,
             name_def_map,
@@ -67,6 +71,7 @@ impl<'a> ReferenceSafetyAnalysis<'a> {
 }
 
 pub(crate) fn verify<'a>(
+    config: &'a VerifierConfig,
     resolver: &'a BinaryIndexedView<'a>,
     function_view: &FunctionView,
     name_def_map: &'a HashMap<IdentifierIndex, FunctionDefinitionIndex>,
@@ -74,7 +79,7 @@ pub(crate) fn verify<'a>(
 ) -> PartialVMResult<()> {
     let initial_state = AbstractState::new(function_view);
 
-    let mut verifier = ReferenceSafetyAnalysis::new(resolver, function_view, name_def_map);
+    let mut verifier = ReferenceSafetyAnalysis::new(config, resolver, function_view, name_def_map);
     verifier.analyze_function(initial_state, function_view, meter)
 }
 
@@ -173,7 +178,7 @@ fn execute_inner(
         Bytecode::Pop => state.release_value(safe_unwrap_err!(verifier.stack.pop())),
 
         Bytecode::CopyLoc(local) => {
-            let value = state.copy_loc(offset, *local)?;
+            let value = state.copy_loc(offset, *local, verifier.config)?;
             verifier.push(value)?
         }
         Bytecode::MoveLoc(local) => {
@@ -208,11 +213,11 @@ fn execute_inner(
         }
 
         Bytecode::MutBorrowLoc(local) => {
-            let value = state.borrow_loc(offset, true, *local)?;
+            let value = state.borrow_loc(offset, true, *local, verifier.config)?;
             verifier.push(value)?
         }
         Bytecode::ImmBorrowLoc(local) => {
-            let value = state.borrow_loc(offset, false, *local)?;
+            let value = state.borrow_loc(offset, false, *local, verifier.config)?;
             verifier.push(value)?
         }
         Bytecode::MutBorrowField(field_handle_index) => {

@@ -65,7 +65,7 @@ pub async fn certify_transaction(
     let committee = authority.clone_committee_for_testing();
     let certificate = CertifiedTransaction::new(transaction.into_message(), vec![vote], &committee)
         .unwrap()
-        .verify_authenticated(&committee, &Default::default())
+        .verify_authenticated(&committee, &Default::default(), None)
         .unwrap();
     Ok(certificate)
 }
@@ -303,7 +303,7 @@ pub fn init_certified_transaction(
         epoch_store.committee(),
     )
     .unwrap()
-    .verify_authenticated(epoch_store.committee(), &Default::default())
+    .verify_authenticated(epoch_store.committee(), &Default::default(), None)
     .unwrap()
 }
 
@@ -323,7 +323,7 @@ pub async fn certify_shared_obj_transaction_no_execution(
     let certificate =
         CertifiedTransaction::new(transaction.into_message(), vec![vote.clone()], &committee)
             .unwrap()
-            .verify_authenticated(&committee, &Default::default())
+            .verify_authenticated(&committee, &Default::default(), None)
             .unwrap();
 
     send_consensus_no_execution(authority, &certificate).await;

@@ -379,9 +379,9 @@ impl Message for BridgeAction {
         unreachable!("BridgeEventDigest is not used today")
     }
 
-    fn verify_user_input(&self) -> MgoResult {
-        Ok(())
-    }
+    // fn verify_user_input(&self) -> MgoResult {
+    //     Ok(())
+    // }
 
     fn verify_epoch(&self, _epoch: EpochId) -> MgoResult {
         Ok(())

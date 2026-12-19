@@ -5,9 +5,6 @@ use crate::signature_verifier::*;
 use crate::test_utils::{make_cert_with_large_committee, make_dummy_tx};
 use fastcrypto::traits::KeyPair;
 use futures::future::join_all;
-use prometheus::Registry;
-use rand::{thread_rng, Rng};
-use std::sync::Arc;
 use mgo_macros::sim_test;
 use mgo_types::committee::Committee;
 use mgo_types::crypto::{get_key_pair, AccountKeyPair, AuthorityKeyPair};
@@ -16,6 +13,9 @@ use mgo_types::messages_checkpoint::{
     CheckpointContents, CheckpointSummary, SignedCheckpointSummary,
 };
 use mgo_types::transaction::CertifiedTransaction;
+use prometheus::Registry;
+use rand::{thread_rng, Rng};
+use std::sync::Arc;
 
 // TODO consolidate with `gen_certs` in batch_verification_bench.rs
 fn gen_certs(
@@ -96,7 +96,7 @@ async fn test_batch_verify() {
         *certs[i].auth_sig_mut_for_testing() = other_cert.auth_sig().clone();
         batch_verify_all_certificates_and_checkpoints(&committee, &certs, &ckpts).unwrap_err();
 
-        let results = batch_verify_certificates(&committee, &certs);
+        let results = batch_verify_certificates(&committee, &certs, None);
         results[i].as_ref().unwrap_err();
         for (_, r) in results.iter().enumerate().filter(|(j, _)| *j != i) {
             r.as_ref().unwrap();
@@ -121,6 +121,7 @@ async fn test_async_verifier() {
         ZkLoginEnv::Test,
         true,
         true,
+        vec![],
     ));
 
     let tasks: Vec<_> = (0..32)

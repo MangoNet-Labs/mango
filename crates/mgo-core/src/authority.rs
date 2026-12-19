@@ -14,10 +14,13 @@ use fastcrypto::encoding::Encoding;
 use fastcrypto::hash::MultisetHash;
 use futures::stream::FuturesUnordered;
 use itertools::Itertools;
+use mango_metrics::{TX_TYPE_SHARED_OBJ_TX, TX_TYPE_SINGLE_WRITER_TX};
+use mgo_config::node::{OverloadThresholdConfig, StateDebugDumpConfig};
+use mgo_config::NodeConfig;
+use mgo_types::type_resolver::LayoutResolver;
 use move_binary_format::CompiledModule;
 use move_core_types::annotated_value::MoveStructLayout;
 use move_core_types::language_storage::ModuleId;
-use mango_metrics::{TX_TYPE_SHARED_OBJ_TX, TX_TYPE_SINGLE_WRITER_TX};
 use parking_lot::Mutex;
 use prometheus::{
     register_histogram_vec_with_registry, register_histogram_with_registry,
@@ -39,9 +42,6 @@ use std::{
     sync::Arc,
     thread, vec,
 };
-use mgo_config::node::{OverloadThresholdConfig, StateDebugDumpConfig};
-use mgo_config::NodeConfig;
-use mgo_types::type_resolver::LayoutResolver;
 use tap::{TapFallible, TapOptional};
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::sync::{oneshot, RwLock};
@@ -54,8 +54,6 @@ pub use authority_notify_read::EffectsNotifyRead;
 pub use authority_store::{AuthorityStore, ResolverWrapper, UpdateType};
 use mango_metrics::{monitored_scope, spawn_monitored_task};
 
-use once_cell::sync::OnceCell;
-use shared_crypto::intent::{AppId, Intent, IntentMessage, IntentScope, IntentVersion};
 use mgo_archival::reader::ArchiveReaderBalancer;
 use mgo_config::certificate_deny_config::CertificateDenyConfig;
 use mgo_config::genesis::Genesis;
@@ -107,13 +105,13 @@ use mgo_types::messages_grpc::{
     ObjectInfoResponse, TransactionInfoRequest, TransactionInfoResponse, TransactionStatus,
 };
 use mgo_types::metrics::{BytecodeVerifierMetrics, LimitsMetrics};
+use mgo_types::mgo_system_state::epoch_start_mgo_system_state::EpochStartSystemStateTrait;
+use mgo_types::mgo_system_state::MgoSystemStateTrait;
+use mgo_types::mgo_system_state::{get_mgo_system_state, MgoSystemState};
 use mgo_types::object::{MoveObject, Owner, PastObjectRead, OBJECT_START_VERSION};
 use mgo_types::storage::{
     BackingPackageStore, BackingStore, ObjectKey, ObjectOrTombstone, ObjectStore, WriteKind,
 };
-use mgo_types::mgo_system_state::epoch_start_mgo_system_state::EpochStartSystemStateTrait;
-use mgo_types::mgo_system_state::MgoSystemStateTrait;
-use mgo_types::mgo_system_state::{get_mgo_system_state, MgoSystemState};
 use mgo_types::{
     base_types::*,
     committee::Committee,
@@ -125,6 +123,8 @@ use mgo_types::{
     MGO_SYSTEM_ADDRESS,
 };
 use mgo_types::{is_system_package, TypeTag};
+use once_cell::sync::OnceCell;
+use shared_crypto::intent::{AppId, Intent, IntentMessage, IntentScope, IntentVersion};
 use typed_store::{Map, TypedStoreError};
 
 use crate::authority::authority_per_epoch_store::{AuthorityPerEpochStore, CertTxGuard};
@@ -784,14 +784,38 @@ impl AuthorityState {
         // Note: the deny checks may do redundant package loads but:
         // - they only load packages when there is an active package deny map
         // - the loads are cached anyway
-        mgo_transaction_checks::deny::check_transaction_for_signing(
+        let deny_status = mgo_transaction_checks::deny::check_transaction_for_signing(
             tx_data,
             transaction.tx_signatures(),
             &input_object_kinds,
             &receiving_objects_refs,
             &self.transaction_deny_config,
             self.get_backing_package_store().as_ref(),
-        )?;
+        );
+
+        match deny_status {
+            Ok(_) => {}
+            // If the transaction was blocked, it may still be allowed if it is in
+            // the aliased address list.
+            Err(e) => {
+                let allowed = transaction
+                    .inner()
+                    .data()
+                    .tx_signatures()
+                    .iter()
+                    .filter_map(|sig| sig.try_into().ok())
+                    .any(|signer: MgoAddress| {
+                        epoch_store.protocol_config().is_tx_allowed_via_aliasing(
+                            tx_data.sender().to_inner(),
+                            signer.to_inner(),
+                            tx_digest.inner(),
+                        )
+                    });
+                if !allowed {
+                    return Err(e);
+                }
+            }
+        }
 
         let (input_objects, receiving_objects) = self
             .input_loader
@@ -4794,12 +4818,12 @@ impl TransactionKeyValueStoreTrait for AuthorityState {
 
 #[cfg(msim)]
 pub mod framework_injection {
-    use move_binary_format::CompiledModule;
-    use std::collections::BTreeMap;
-    use std::{cell::RefCell, collections::BTreeSet};
     use mgo_framework::{BuiltInFramework, SystemPackage};
     use mgo_types::base_types::{AuthorityName, ObjectID};
     use mgo_types::is_system_package;
+    use move_binary_format::CompiledModule;
+    use std::collections::BTreeMap;
+    use std::{cell::RefCell, collections::BTreeSet};
 
     type FrameworkOverrideConfig = BTreeMap<ObjectID, PackageOverrideConfig>;
 

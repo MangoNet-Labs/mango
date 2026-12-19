@@ -198,9 +198,9 @@ impl Message for CheckpointSummary {
         CheckpointDigest::new(default_hash(self))
     }
 
-    fn verify_user_input(&self) -> MgoResult {
-        Ok(())
-    }
+    // fn verify_user_input(&self) -> MgoResult {
+    //     Ok(())
+    // }
 
     fn verify_epoch(&self, epoch: EpochId) -> MgoResult {
         fp_ensure!(

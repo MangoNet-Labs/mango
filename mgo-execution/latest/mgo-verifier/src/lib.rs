@@ -27,14 +27,14 @@ fn to_verification_timeout_error(error: String) -> ExecutionError {
     ExecutionError::new_with_source(ExecutionErrorKind::MgoMoveVerificationTimedout, error)
 }
 
-/// Runs the Move verifier and checks if the error counts as a Move verifier timeout
-/// NOTE: this function only check if the verifier error is a timeout
-/// All other errors are ignored
+/// Errors that must stop signing, including the borrow checks from MystenLabs/sui#23866.
 pub fn check_for_verifier_timeout(major_status_code: &StatusCode) -> bool {
     [
         StatusCode::PROGRAM_TOO_COMPLEX,
         // Do we want to make this a substatus of `PROGRAM_TOO_COMPLEX`?
         StatusCode::TOO_MANY_BACK_EDGES,
+        StatusCode::BORROWLOC_EXISTS_BORROW_ERROR,
+        StatusCode::COPYLOC_EXISTS_BORROW_ERROR,
     ]
     .contains(major_status_code)
 }
@@ -59,6 +59,13 @@ pub fn default_verifier_config(
         (None, None, None, None)
     };
 
+    // Signing enforces the fix immediately. Execution follows the checkpoint's protocol.
+    let additional_borrow_checks = if is_metered {
+        true
+    } else {
+        protocol_config.additional_borrow_checks()
+    };
+
     VerifierConfig {
         max_loop_depth: Some(protocol_config.max_loop_depth() as usize),
         max_generic_instantiation_length: Some(
@@ -81,5 +88,37 @@ pub fn default_verifier_config(
         max_per_mod_meter_units,
         max_idenfitier_len: protocol_config.max_move_identifier_len_as_option(), // Before protocol version 9, there was no limit
         allow_receiving_object_id: protocol_config.allow_receiving_object_id(),
+        additional_borrow_checks,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mgo_protocol_config::{Chain, ProtocolVersion};
+
+    #[test]
+    fn borrow_checks_are_immediate_for_signing_and_versioned_for_execution() {
+        for chain in [Chain::Mainnet, Chain::Testnet, Chain::Unknown] {
+            for version in 1..=ProtocolVersion::MAX.as_u64() {
+                let protocol =
+                    ProtocolConfig::get_for_version(ProtocolVersion::new(version), chain);
+                assert!(default_verifier_config(&protocol, true).additional_borrow_checks);
+                assert_eq!(
+                    default_verifier_config(&protocol, false).additional_borrow_checks,
+                    version >= 7
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn signing_rejects_borrow_errors() {
+        for status in [
+            StatusCode::BORROWLOC_EXISTS_BORROW_ERROR,
+            StatusCode::COPYLOC_EXISTS_BORROW_ERROR,
+        ] {
+            assert!(check_for_verifier_timeout(&status));
+        }
     }
 }

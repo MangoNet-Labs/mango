@@ -10,13 +10,10 @@ use im::hashmap::HashMap as ImHashMap;
 use itertools::izip;
 use lru::LruCache;
 use mango_metrics::monitored_scope;
-use parking_lot::{Mutex, MutexGuard, RwLock};
-use prometheus::{register_int_counter_with_registry, IntCounter, Registry};
-use shared_crypto::intent::Intent;
-use std::hash::Hash;
-use std::sync::Arc;
-use mgo_types::digests::SenderSignedDataDigest;
+use mgo_protocol_config::AliasedAddress;
+use mgo_types::base_types::MgoAddress;
 use mgo_types::digests::ZKLoginInputsDigest;
+use mgo_types::digests::{SenderSignedDataDigest, TransactionDigest};
 use mgo_types::transaction::SenderSignedData;
 use mgo_types::{
     committee::Committee,
@@ -28,6 +25,12 @@ use mgo_types::{
     signature::VerifyParams,
     transaction::{CertifiedTransaction, VerifiedCertificate},
 };
+use parking_lot::{Mutex, MutexGuard, RwLock};
+use prometheus::{register_int_counter_with_registry, IntCounter, Registry};
+use shared_crypto::intent::Intent;
+use std::collections::{BTreeMap, BTreeSet};
+use std::hash::Hash;
+use std::sync::Arc;
 use tap::TapFallible;
 use tokio::runtime::Handle;
 use tokio::{
@@ -35,6 +38,7 @@ use tokio::{
     time::{timeout, Duration},
 };
 use tracing::debug;
+
 // Maximum amount of time we wait for a batch to fill up before verifying a partial batch.
 const BATCH_TIMEOUT_MS: Duration = Duration::from_millis(10);
 
@@ -86,6 +90,8 @@ impl CertBuffer {
     }
 }
 
+pub type AliasedAddressMap = BTreeMap<MgoAddress, (MgoAddress, BTreeSet<TransactionDigest>)>;
+
 /// Verifies signatures in ways that faster than verifying each signature individually.
 /// - BLS signatures - caching and batch verification.
 /// - User signed data - caching.
@@ -94,6 +100,10 @@ pub struct SignatureVerifier {
     certificate_cache: VerifiedDigestCache<CertificateDigest>,
     signed_data_cache: VerifiedDigestCache<SenderSignedDataDigest>,
     zklogin_inputs_cache: VerifiedDigestCache<ZKLoginInputsDigest>,
+
+    /// Map from original address to aliased address and the list of transaction digests for
+    /// which the aliasing is allowed to be in effect.
+    aliased_addresses: Option<Arc<AliasedAddressMap>>,
 
     /// Map from JwkId (iss, kid) to the fetched JWK for that key.
     /// We use an immutable data structure because verification of ZKLogins may be slow, so we
@@ -129,7 +139,36 @@ impl SignatureVerifier {
         env: ZkLoginEnv,
         verify_legacy_zklogin_address: bool,
         accept_zklogin_in_multisig: bool,
+        aliased_addresses: Vec<AliasedAddress>,
     ) -> Self {
+        let aliased_addresses: Option<Arc<BTreeMap<_, _>>> = if aliased_addresses.is_empty() {
+            None
+        } else {
+            Some(Arc::new(
+                aliased_addresses
+                    .into_iter()
+                    .map(
+                        |AliasedAddress {
+                             original,
+                             aliased,
+                             allowed_tx_digests,
+                         }| {
+                            (
+                                MgoAddress::from_bytes(original).unwrap(),
+                                (
+                                    MgoAddress::from_bytes(aliased).unwrap(),
+                                    allowed_tx_digests
+                                        .into_iter()
+                                        .map(TransactionDigest::new)
+                                        .collect(),
+                                ),
+                            )
+                        },
+                    )
+                    .collect(),
+            ))
+        };
+
         Self {
             committee,
             certificate_cache: VerifiedDigestCache::new(
@@ -156,6 +195,7 @@ impl SignatureVerifier {
                 verify_legacy_zklogin_address,
                 accept_zklogin_in_multisig,
             },
+            aliased_addresses,
         }
     }
 
@@ -166,6 +206,7 @@ impl SignatureVerifier {
         zklogin_env: ZkLoginEnv,
         verify_legacy_zklogin_address: bool,
         accept_zklogin_in_multisig: bool,
+        aliased_addresses: Vec<AliasedAddress>,
     ) -> Self {
         Self::new_with_batch_size(
             committee,
@@ -175,6 +216,7 @@ impl SignatureVerifier {
             zklogin_env,
             verify_legacy_zklogin_address,
             accept_zklogin_in_multisig,
+            aliased_addresses,
         )
     }
 
@@ -290,8 +332,16 @@ impl SignatureVerifier {
     async fn process_queue(&self, buffer: CertBuffer) {
         let committee = self.committee.clone();
         let metrics = self.metrics.clone();
+        let aliased_addresses = self.aliased_addresses.clone();
         Handle::current()
-            .spawn_blocking(move || Self::process_queue_sync(committee, metrics, buffer))
+            .spawn_blocking(move || {
+                Self::process_queue_sync(
+                    committee,
+                    metrics,
+                    buffer,
+                    aliased_addresses.as_ref().map(|arc| arc.as_ref()),
+                )
+            })
             .await
             .expect("Spawn blocking should not fail");
     }
@@ -300,10 +350,11 @@ impl SignatureVerifier {
         committee: Arc<Committee>,
         metrics: Arc<SignatureVerifierMetrics>,
         buffer: CertBuffer,
+        aliased_addresses: Option<&BTreeMap<MgoAddress, (MgoAddress, BTreeSet<TransactionDigest>)>>,
     ) {
         let _scope = monitored_scope("BatchCertificateVerifier::process_queue");
 
-        let results = batch_verify_certificates(&committee, &buffer.certs);
+        let results = batch_verify_certificates(&committee, &buffer.certs, aliased_addresses);
         izip!(
             results.into_iter(),
             buffer.certs.into_iter(),
@@ -361,7 +412,10 @@ impl SignatureVerifier {
                     self.zk_login_params.verify_legacy_zklogin_address,
                     self.zk_login_params.accept_zklogin_in_multisig,
                 );
-                signed_tx.verify_message_signature(&verify_params)
+                signed_tx.verify_message_signature(
+                    &verify_params,
+                    self.aliased_addresses.as_ref().map(|arc| arc.as_ref()),
+                )
             },
             || Ok(()),
         )
@@ -501,6 +555,7 @@ pub fn batch_verify_all_certificates_and_checkpoints(
 pub fn batch_verify_certificates(
     committee: &Committee,
     certs: &[CertifiedTransaction],
+    aliased_addresses: Option<&BTreeMap<MgoAddress, (MgoAddress, BTreeSet<TransactionDigest>)>>,
 ) -> Vec<MgoResult> {
     // certs.data() is assumed to be verified already by the caller.
     let verify_params = VerifyParams::new(
@@ -518,7 +573,9 @@ pub fn batch_verify_certificates(
             .iter()
             // TODO: verify_signature currently checks the tx sig as well, which might be cached
             // already.
-            .map(|c| c.verify_signatures_authenticated(committee, &verify_params))
+            .map(|c| {
+                c.verify_signatures_authenticated(committee, &verify_params, aliased_addresses)
+            })
             .collect(),
 
         Err(e) => vec![Err(e)],

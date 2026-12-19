@@ -19,22 +19,24 @@ use mgo_json_rpc_api::{GovernanceReadApiOpenRpc, GovernanceReadApiServer, JsonRp
 use mgo_json_rpc_types::{DelegatedStake, Stake, StakeStatus};
 use mgo_json_rpc_types::{MgoCommittee, ValidatorApy, ValidatorApys};
 use mgo_open_rpc::Module;
-use mgo_types::base_types::{ObjectID, MgoAddress};
+use mgo_types::base_types::{MgoAddress, ObjectID};
 use mgo_types::committee::EpochId;
 use mgo_types::dynamic_field::get_dynamic_field_from_store;
 use mgo_types::error::{MgoError, UserInputError};
 use mgo_types::governance::StakedMgo;
 use mgo_types::id::ID;
-use mgo_types::object::ObjectRead;
 use mgo_types::mgo_serde::BigInt;
-use mgo_types::mgo_system_state::mgo_system_state_summary::MgoSystemStateSummary;
-use mgo_types::mgo_system_state::PoolTokenExchangeRate;
+use mgo_types::mgo_system_state::mgo_system_state_summary::{
+    get_validator_by_pool_id, MgoSystemStateSummary,
+};
 use mgo_types::mgo_system_state::MgoSystemStateTrait;
+use mgo_types::mgo_system_state::PoolTokenExchangeRate;
 use mgo_types::mgo_system_state::{get_validator_from_table, MgoSystemState};
+use mgo_types::object::ObjectRead;
 
 use crate::authority_state::StateRead;
-use crate::error::{Error, RpcInterimResult, MgoRpcInputError};
-use crate::{with_tracing, ObjectProvider, MgoRpcModule};
+use crate::error::{Error, MgoRpcInputError, RpcInterimResult};
+use crate::{with_tracing, MgoRpcModule, ObjectProvider};
 
 #[derive(Clone)]
 pub struct GovernanceReadApi {
@@ -130,35 +132,57 @@ impl GovernanceReadApi {
         &self,
         stakes: Vec<(StakedMgo, bool)>,
     ) -> Result<Vec<DelegatedStake>, Error> {
-        let pools = stakes.into_iter().fold(
-            BTreeMap::<_, Vec<_>>::new(),
-            |mut pools, (stake, exists)| {
-                pools
-                    .entry(stake.pool_id())
-                    .or_default()
-                    .push((stake, exists));
-                pools
-            },
-        );
+        let pools: BTreeMap<ObjectID, Vec<(StakedMgo, bool)>> =
+            stakes
+                .into_iter()
+                .fold(BTreeMap::new(), |mut pools, (stake, exists)| {
+                    pools
+                        .entry(stake.pool_id())
+                        .or_default()
+                        .push((stake, exists));
+                    pools
+                });
 
         let system_state = self.get_system_state()?;
         let system_state_summary: MgoSystemStateSummary =
             system_state.clone().into_mgo_system_state_summary();
 
-        let rates = exchange_rates(&self.state, system_state_summary.epoch)
+        let mut rates_map = exchange_rates(&self.state, system_state_summary.epoch)
             .await?
             .into_iter()
-            .map(|rates| (rates.pool_id, rates))
+            .map(|rates| (rates.pool_id.clone(), rates))
             .collect::<BTreeMap<_, _>>();
 
-        let mut delegated_stakes = vec![];
-        for (pool_id, stakes) in pools {
-            // Rate table and rate can be null when the pool is not active
-            let rate_table = rates.get(&pool_id).ok_or_else(|| {
-                MgoRpcInputError::GenericNotFound(
-                    "Cannot find rates for staking pool {pool_id}".to_string(),
+        for pool_id in pools.keys() {
+            if !rates_map.contains_key(pool_id) {
+                let validator = get_validator_by_pool_id(
+                    &self.state.get_object_store().as_ref(),
+                    &system_state,
+                    &system_state_summary,
+                    pool_id.clone(),
                 )
-            })?;
+                .map_err(|_e| {
+                    MgoRpcInputError::GenericNotFound(format!(
+                        "Cannot find rates for staking pool {}",
+                        pool_id
+                    ))
+                })?;
+                rates_map.insert(
+                    pool_id.clone(),
+                    ValidatorExchangeRates {
+                        address: validator.mgo_address,
+                        pool_id: pool_id.clone(),
+                        active: false,
+                        rates: vec![],
+                    },
+                );
+            }
+        }
+
+        let mut delegated_stakes = vec![];
+
+        for (pool_id, stakes) in pools {
+            let rate_table = rates_map.get(&pool_id).unwrap();
             let current_rate = rate_table.rates.first().map(|(_, rate)| rate);
 
             let mut delegations = vec![];

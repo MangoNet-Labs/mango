@@ -6,12 +6,6 @@ use anyhow::Result;
 use async_trait::async_trait;
 use mango_metrics::histogram::Histogram as MangoHistogram;
 use mango_metrics::spawn_monitored_task;
-use narwhal_worker::LazyNarwhalClient;
-use prometheus::{
-    register_int_counter_vec_with_registry, register_int_counter_with_registry, IntCounter,
-    IntCounterVec, Registry,
-};
-use std::{io, sync::Arc};
 use mgo_network::{
     api::{Validator, ValidatorServer},
     tonic,
@@ -22,9 +16,9 @@ use mgo_types::messages_grpc::{
     HandleCertificateResponseV2, HandleTransactionResponse, ObjectInfoRequest, ObjectInfoResponse,
     SubmitCertificateResponse, SystemStateRequest, TransactionInfoRequest, TransactionInfoResponse,
 };
-use mgo_types::multiaddr::Multiaddr;
 use mgo_types::mgo_system_state::MgoSystemState;
-use mgo_types::{effects::TransactionEffectsAPI, message_envelope::Message};
+use mgo_types::multiaddr::Multiaddr;
+use mgo_types::{effects::TransactionEffectsAPI};
 use mgo_types::{error::*, transaction::*};
 use mgo_types::{
     fp_ensure,
@@ -32,6 +26,12 @@ use mgo_types::{
         CheckpointRequest, CheckpointRequestV2, CheckpointResponse, CheckpointResponseV2,
     },
 };
+use narwhal_worker::LazyNarwhalClient;
+use prometheus::{
+    register_int_counter_vec_with_registry, register_int_counter_with_registry, IntCounter,
+    IntCounterVec, Registry,
+};
+use std::{io, sync::Arc};
 use tap::TapFallible;
 use tokio::task::JoinHandle;
 use tracing::{error_span, info, Instrument};
@@ -351,7 +351,7 @@ impl ValidatorService {
     // TODO: reject certificate if TransactionManager or Narwhal is backlogged.
     async fn handle_certificate(
         self,
-        request: tonic::Request<CertifiedTransaction>,
+        certificate: CertifiedTransaction,
         wait_for_effects: bool,
     ) -> Result<Option<HandleCertificateResponseV2>, tonic::Status> {
         let Self {
@@ -361,7 +361,7 @@ impl ValidatorService {
         } = self;
 
         let epoch_store = state.load_epoch_store_one_call_per_task();
-        let certificate = request.into_inner();
+        // let certificate = request.into_inner();
 
         // Validate if cert can be executed
         // Fullnode does not serve handle_certificate call.
@@ -514,7 +514,7 @@ impl Validator for ValidatorService {
         // processing in the event that the client connection is dropped.
         spawn_monitored_task!(async move {
             let span = error_span!("submit_certificate", tx_digest = ?request.get_ref().digest());
-            Self::handle_certificate(validator_service, request, false)
+            Self::handle_certificate(validator_service, request.into_inner(), false)
                 .instrument(span)
                 .await
         })
@@ -527,11 +527,17 @@ impl Validator for ValidatorService {
         &self,
         request: tonic::Request<CertifiedTransaction>,
     ) -> Result<tonic::Response<HandleCertificateResponseV2>, tonic::Status> {
-        request.get_ref().verify_user_input()?;
+        // request.get_ref().verify_user_input()?;
+        let epoch_store = self.state.load_epoch_store_one_call_per_task();
+        let certificate = request.into_inner();
+
+        // The call to digest() assumes the transaction is valid, so we need to verify it first.
+        certificate.validity_check(epoch_store.protocol_config())?;
+
         let validator_service = self.clone();
 
-        let span = error_span!("handle_certificate", tx_digest = ?request.get_ref().digest());
-        Self::handle_certificate(validator_service, request, true)
+        let span = error_span!("handle_certificate", tx_digest = ?certificate.digest());
+        Self::handle_certificate(validator_service, certificate, true)
             .instrument(span)
             .await
             .map(|v| {

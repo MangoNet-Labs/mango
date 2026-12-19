@@ -95,9 +95,9 @@ impl Message for TransactionEffects {
         TransactionEffectsDigest::new(default_hash(self))
     }
 
-    fn verify_user_input(&self) -> MgoResult {
-        Ok(())
-    }
+    // fn verify_user_input(&self) -> MgoResult {
+    //     Ok(())
+    // }
 
     fn verify_epoch(&self, _: EpochId) -> MgoResult {
         // Authorities are allowed to re-sign effects from prior epochs, so we do not verify the

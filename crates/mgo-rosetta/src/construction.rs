@@ -111,7 +111,7 @@ pub async fn combine(
             &[&*flag, &*sig_bytes, &*pub_key].concat(),
         )?],
     );
-    signed_tx.verify_signature(&VerifyParams::default())?;
+    signed_tx.verify_signature(&VerifyParams::default(), None)?;
     let signed_tx_bytes = bcs::to_bytes(&signed_tx)?;
 
     Ok(ConstructionCombineResponse {

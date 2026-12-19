@@ -283,6 +283,95 @@ async fn test_package_publish_disabled() {
 }
 
 #[tokio::test]
+async fn test_fullnode_package_policy_on_simulations() {
+    use mgo_types::object::Owner;
+    use mgo_types::transaction::{Command, TransactionDataAPI};
+
+    // Package restrictions are opt-in, independent of the protocol's verifier.
+    let policy = TransactionDenyConfigBuilder::new()
+        .disable_package_publish()
+        .disable_package_upgrade()
+        .build();
+    let (network_config, state) = setup_test(TransactionDenyConfig::default()).await;
+    let accounts = get_accounts_and_coins(&network_config, &state);
+    let rgp = state.reference_gas_price_for_testing().unwrap();
+    let (sender, gas) = (accounts[0].0, accounts[0].2[0]);
+    let (_, node_key) = mgo_types::crypto::get_key_pair();
+    let fullnode = TestAuthorityBuilder::new()
+        .with_genesis_and_keypair(&network_config.genesis, &node_key)
+        .with_transaction_deny_config(policy)
+        .build()
+        .await;
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/unit_tests/data/object_basics");
+    let publish = TestTransactionBuilder::new(sender, gas, rgp)
+        .publish(path)
+        .build();
+    let (modules, deps) = publish
+        .kind()
+        .iter_commands()
+        .find_map(|cmd| match cmd {
+            Command::Publish(modules, deps) => Some((modules.clone(), deps.clone())),
+            _ => None,
+        })
+        .unwrap();
+    // The policy must reject the command before loading its package or capability.
+    let upgrade = TransactionData::new_upgrade(
+        sender,
+        gas,
+        ObjectID::random(),
+        modules,
+        deps,
+        (accounts[0].2[1], Owner::AddressOwner(sender)),
+        0,
+        vec![0; 32],
+        publish.gas_data().budget,
+        rgp,
+    )
+    .unwrap();
+    for data in [publish, upgrade] {
+        let inspection = fullnode
+            .dev_inspect_transaction_block(
+                sender,
+                data.kind().clone(),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+            .await;
+        assert_denied(&inspection);
+        let digest = data.digest();
+        assert_denied(&fullnode.dry_exec_transaction(data, digest).await);
+    }
+
+    let transfer = TestTransactionBuilder::new(sender, gas, rgp)
+        .transfer_mgo(Some(1), accounts[1].0)
+        .build();
+    let inspection = fullnode
+        .dev_inspect_transaction_block(
+            sender,
+            transfer.kind().clone(),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(inspection.error.is_none(), "{:?}", inspection.error);
+    let digest = transfer.digest();
+    let (_, _, effects, _) = fullnode
+        .dry_exec_transaction(transfer, digest)
+        .await
+        .unwrap();
+    assert!(effects.status().is_ok(), "{:?}", effects.status());
+}
+
+#[tokio::test]
 async fn test_package_denied() {
     let (network_config, state) = setup_test(TransactionDenyConfigBuilder::new().build()).await;
     let accounts = get_accounts_and_coins(&network_config, &state);

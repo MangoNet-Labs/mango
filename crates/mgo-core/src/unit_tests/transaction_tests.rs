@@ -1,17 +1,17 @@
 // Copyright (c) MangoNet Labs Ltd.
 // SPDX-License-Identifier: Apache-2.0
 
+use crate::authority::test_authority_builder::TestAuthorityBuilder;
 use fastcrypto::ed25519::Ed25519KeyPair;
 use fastcrypto::traits::KeyPair;
 use fastcrypto_zkp::bn254::zk_login::{parse_jwks, OIDCProvider, ZkLoginInputs};
 use mango_network::Multiaddr;
-use rand::{rngs::StdRng, SeedableRng};
-use shared_crypto::intent::{Intent, IntentMessage};
-use std::ops::Deref;
+use mgo_config::transaction_deny_config::TransactionDenyConfigBuilder;
+use mgo_types::messages_grpc::HandleCertificateResponseV2;
 use mgo_types::{
     authenticator_state::ActiveJwk,
     base_types::dbg_addr,
-    crypto::{get_key_pair, AccountKeyPair, PublicKey, Signature, MgoKeyPair},
+    crypto::{get_key_pair, AccountKeyPair, MgoKeyPair, PublicKey, Signature},
     error::{MgoError, UserInputError},
     multisig::{MultiSig, MultiSigPublicKey},
     signature::GenericSignature,
@@ -23,6 +23,9 @@ use mgo_types::{
     zk_login_authenticator::ZkLoginAuthenticator,
     zk_login_util::DEFAULT_JWK_BYTES,
 };
+use rand::{rngs::StdRng, SeedableRng};
+use shared_crypto::intent::{Intent, IntentMessage};
+use std::ops::Deref;
 
 use mgo_macros::sim_test;
 
@@ -733,6 +736,211 @@ async fn init_zklogin_transfer(
     ));
     tx.data_mut_for_testing().tx_signatures_mut_for_testing()[0] = authenticator;
     tx
+}
+
+#[tokio::test]
+async fn test_aliased_address_success() {
+    telemetry_subscribers::init_for_testing();
+
+    let (tx, original, aliased, input_object, gas_object) = setup_aliased_address_test();
+    let digests = vec![tx.data().digest()];
+
+    let resp = do_test_aliased_address(
+        tx,
+        original,
+        aliased,
+        input_object,
+        gas_object,
+        digests,
+        None,
+    )
+    .await
+    .expect("should succeed");
+    assert!(resp.signed_effects.status().is_ok());
+}
+
+#[tokio::test]
+async fn test_aliased_address_success_with_deny_config() {
+    telemetry_subscribers::init_for_testing();
+
+    let (tx, original, aliased, input_object, gas_object) = setup_aliased_address_test();
+    let digests = vec![tx.data().digest()];
+
+    let tx_deny_config = TransactionDenyConfigBuilder::new()
+        .add_denied_address(original)
+        .build();
+
+    let resp = do_test_aliased_address(
+        tx,
+        original,
+        aliased,
+        input_object,
+        gas_object,
+        digests,
+        Some(tx_deny_config),
+    )
+    .await
+    .expect("should succeed");
+    assert!(resp.signed_effects.status().is_ok());
+}
+
+#[tokio::test]
+async fn test_aliased_address_wrong_digest() {
+    telemetry_subscribers::init_for_testing();
+
+    let (tx, original, aliased, input_object, gas_object) = setup_aliased_address_test();
+    let digests = vec![TransactionDigest::random()];
+
+    let err = do_test_aliased_address(
+        tx,
+        original,
+        aliased,
+        input_object,
+        gas_object,
+        digests,
+        None,
+    )
+    .await
+    .unwrap_err();
+    // Signer is not an allowed alias for the given transaction digest.
+    assert!(matches!(err, MgoError::SignerSignatureAbsent { .. }));
+}
+
+#[tokio::test]
+async fn test_aliased_address_wrong_signer() {
+    telemetry_subscribers::init_for_testing();
+
+    let (tx, original, _aliased, input_object, gas_object) = setup_aliased_address_test();
+    let digests = vec![tx.data().digest()];
+
+    let err = do_test_aliased_address(
+        tx,
+        original,
+        dbg_addr(3),
+        input_object,
+        gas_object,
+        digests,
+        None,
+    )
+    .await
+    .unwrap_err();
+    // Signer was not one of the allowed aliases.
+    assert!(matches!(err, MgoError::SignerSignatureAbsent { .. }));
+}
+
+#[tokio::test]
+async fn test_aliased_address_wrong_owner() {
+    telemetry_subscribers::init_for_testing();
+
+    let (tx, _original, aliased, input_object, gas_object) = setup_aliased_address_test();
+    let digests = vec![tx.data().digest()];
+
+    let err = do_test_aliased_address(
+        tx,
+        dbg_addr(3),
+        aliased,
+        input_object,
+        gas_object,
+        digests,
+        None,
+    )
+    .await
+    .unwrap_err();
+    // Signer was an allowed alias, but not of the object owner.
+    assert!(matches!(err, MgoError::SignerSignatureAbsent { .. }));
+}
+
+fn setup_aliased_address_test() -> (Transaction, MgoAddress, MgoAddress, Object, Object) {
+    let recipient = dbg_addr(2);
+
+    let (original, _original_key): (_, AccountKeyPair) = get_key_pair();
+    let gas_object = Object::with_id_owner_for_testing(ObjectID::random(), original);
+    let input_object = Object::with_id_owner_for_testing(ObjectID::random(), original);
+
+    let input_object_ref = input_object.compute_object_reference();
+
+    let (aliased, aliased_key): (_, AccountKeyPair) = get_key_pair();
+
+    // need to construct tx before authority, so we have to hardcode rgp
+    let rgp = 1000;
+
+    let data = TransactionData::new_transfer(
+        recipient,
+        input_object_ref,
+        original,
+        gas_object.compute_object_reference(),
+        rgp * TEST_ONLY_GAS_UNIT_FOR_TRANSFER,
+        rgp,
+    );
+
+    let tx = to_sender_signed_transaction(data, &aliased_key);
+    (tx, original, aliased, input_object, gas_object)
+}
+
+async fn do_test_aliased_address(
+    tx: Transaction,
+    original: MgoAddress,
+    aliased: MgoAddress,
+    input_object: Object,
+    gas_object: Object,
+    digests: Vec<TransactionDigest>,
+    tx_deny_config: Option<TransactionDenyConfig>,
+) -> Result<HandleCertificateResponseV2, MgoError> {
+    let input_object_id = input_object.id();
+    let gas_object_id = gas_object.id();
+
+    let authority_state = {
+        let mut protocol_config = ProtocolConfig::get_for_max_version_UNSAFE();
+        protocol_config.push_aliased_addresses_for_testing(
+            original.to_inner(),
+            aliased.to_inner(),
+            digests.into_iter().map(|d| *d.inner()).collect(),
+        );
+
+        let state = TestAuthorityBuilder::new()
+            .with_protocol_config(protocol_config)
+            .with_transaction_deny_config(tx_deny_config.unwrap_or_default())
+            .build()
+            .await;
+        for (address, object_id) in [(original, input_object_id), (original, gas_object_id)] {
+            let obj = Object::with_id_owner_for_testing(object_id, address);
+            state.insert_genesis_object(obj).await;
+        }
+        state
+    };
+
+    let committee = authority_state
+        .load_epoch_store_one_call_per_task()
+        .committee()
+        .clone();
+
+    authority_state.insert_genesis_object(input_object).await;
+
+    let consensus_address = "/ip4/127.0.0.1/tcp/0/http".parse().unwrap();
+
+    let server = AuthorityServer::new_for_test(
+        "/ip4/127.0.0.1/tcp/0/http".parse().unwrap(),
+        authority_state.clone(),
+        consensus_address,
+    );
+
+    let server_handle = server.spawn_for_test().await.unwrap();
+
+    let client = NetworkAuthorityClient::connect(server_handle.address())
+        .await
+        .unwrap();
+
+    // handle_transaction should succeed, but only because of the aliased address.
+    // if you remove the aliased address list from the protocol config, it will fail.
+    let resp = client.handle_transaction(tx.clone()).await?;
+
+    let TransactionStatus::Signed(sig) = resp.status else {
+        panic!("should be signed");
+    };
+
+    let ct = CertifiedTransaction::new(tx.into_data(), vec![sig], &committee).unwrap();
+
+    client.handle_certificate_v2(ct).await
 }
 
 #[tokio::test]

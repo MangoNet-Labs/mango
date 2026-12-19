@@ -4,14 +4,6 @@
 use fastcrypto::hash::MultisetHash;
 use fastcrypto::traits::KeyPair;
 use futures::future::join_all;
-use move_core_types::account_address::AccountAddress;
-use move_core_types::ident_str;
-use prometheus::Registry;
-use shared_crypto::intent::{Intent, IntentScope};
-use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
-use std::sync::Arc;
-use std::time::Duration;
 use mgo_config::genesis::Genesis;
 use mgo_config::local_ip_utils;
 use mgo_config::node::OverloadThresholdConfig;
@@ -23,7 +15,7 @@ use mgo_protocol_config::ProtocolConfig;
 use mgo_types::base_types::{random_object_ref, ObjectID};
 use mgo_types::crypto::{
     generate_proof_of_possession, get_key_pair, AccountKeyPair, AuthorityPublicKeyBytes,
-    NetworkKeyPair, MgoKeyPair,
+    MgoKeyPair, NetworkKeyPair,
 };
 use mgo_types::crypto::{AuthorityKeyPair, Signer};
 use mgo_types::effects::{SignedTransactionEffects, TransactionEffects};
@@ -35,13 +27,21 @@ use mgo_types::transaction::{
 use mgo_types::utils::create_fake_transaction;
 use mgo_types::utils::to_sender_signed_transaction;
 use mgo_types::{
-    base_types::{AuthorityName, ExecutionDigests, ObjectRef, MgoAddress, TransactionDigest},
+    base_types::{AuthorityName, ExecutionDigests, MgoAddress, ObjectRef, TransactionDigest},
     committee::Committee,
     crypto::{AuthoritySignInfo, AuthoritySignature},
     message_envelope::Message,
     object::Object,
     transaction::CertifiedTransaction,
 };
+use move_core_types::account_address::AccountAddress;
+use move_core_types::ident_str;
+use prometheus::Registry;
+use shared_crypto::intent::{Intent, IntentScope};
+use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
 use tokio::time::timeout;
 use tracing::{info, warn};
 
@@ -71,7 +71,7 @@ pub async fn send_and_confirm_transaction(
     let certificate =
         CertifiedTransaction::new(transaction.into_message(), vec![vote.clone()], &committee)
             .unwrap()
-            .verify_authenticated(&committee, &Default::default())
+            .verify_authenticated(&committee, &Default::default(), None)
             .unwrap();
 
     // Submit the confirmation. *Now* execution actually happens, and it should fail when we try to look up our dummy module.
@@ -468,7 +468,7 @@ pub fn make_cert_with_large_committee(
         .collect();
 
     let cert = CertifiedTransaction::new(transaction.clone().into_data(), sigs, committee).unwrap();
-    cert.verify_signatures_authenticated(committee, &Default::default())
+    cert.verify_signatures_authenticated(committee, &Default::default(), None)
         .unwrap();
     cert
 }

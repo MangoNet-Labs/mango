@@ -2,21 +2,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use clap::*;
+use mgo_protocol_config_macros::{ProtocolConfigAccessors, ProtocolConfigFeatureFlagsGetters};
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
-use mgo_protocol_config_macros::{ProtocolConfigAccessors, ProtocolConfigFeatureFlagsGetters};
 use tracing::{info, warn};
 
 /// The minimum and maximum protocol versions supported by this build.
 const MIN_PROTOCOL_VERSION: u64 = 1;
-const MAX_PROTOCOL_VERSION: u64 = 5;
+const MAX_PROTOCOL_VERSION: u64 = 7;
 
 // Record history of protocol version allocations here:
 //
 // Version 1: Original version.
+// Version 7: Enable additional borrow checks (MystenLabs/sui#23866, protocol 97).
 #[derive(Copy, Clone, Debug, Hash, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ProtocolVersion(u64);
 
@@ -279,6 +280,10 @@ struct FeatureFlags {
     // If true allow calling receiving_object_id function
     #[serde(skip_serializing_if = "is_false")]
     allow_receiving_object_id: bool,
+
+    // If true, perform additional borrow checks.
+    #[serde(skip_serializing_if = "is_false")]
+    additional_borrow_checks: bool,
 
     // Enable the poseidon hash function
     #[serde(skip_serializing_if = "is_false")]
@@ -837,6 +842,12 @@ pub struct ProtocolConfig {
     consensus_max_transaction_size_bytes: Option<u64>,
     /// The maximum size of transactions included in a consensus proposed block
     consensus_max_transactions_in_block_bytes: Option<u64>,
+
+    /// A list of effective AliasedAddress.
+    /// For each pair, `aliased` is allowed to act as `original` for any of the transaction digests
+    /// listed in `tx_digests`
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    aliased_addresses: Vec<AliasedAddress>,
 }
 
 // feature flags
@@ -866,6 +877,10 @@ impl ProtocolConfig {
 
     pub fn allow_receiving_object_id(&self) -> bool {
         self.feature_flags.allow_receiving_object_id
+    }
+
+    pub fn additional_borrow_checks(&self) -> bool {
+        self.feature_flags.additional_borrow_checks
     }
 
     pub fn receiving_objects_supported(&self) -> bool {
@@ -1059,6 +1074,34 @@ impl ProtocolConfig {
     pub fn enable_group_ops_native_functions(&self) -> bool {
         self.feature_flags.enable_group_ops_native_functions
     }
+
+    pub fn get_aliased_addresses(&self) -> &Vec<AliasedAddress> {
+        &self.aliased_addresses
+    }
+
+    pub fn is_tx_allowed_via_aliasing(
+        &self,
+        sender: [u8; 32],
+        signer: [u8; 32],
+        tx_digest: &[u8; 32],
+    ) -> bool {
+        self.aliased_addresses.iter().any(|addr| {
+            addr.original == sender
+                && addr.aliased == signer
+                && addr.allowed_tx_digests.contains(tx_digest)
+        })
+    }
+}
+
+/// An aliased address.
+#[derive(Clone, Serialize, Deserialize, Debug)]
+pub struct AliasedAddress {
+    /// The original address.
+    pub original: [u8; 32],
+    /// An aliased address which is allowed to act as the original address.
+    pub aliased: [u8; 32],
+    /// A list of transaction digests for which the aliasing is allowed to be in effect.
+    pub allowed_tx_digests: Vec<[u8; 32]>,
 }
 
 #[cfg(not(msim))]
@@ -1475,6 +1518,7 @@ impl ProtocolConfig {
             consensus_max_transactions_in_block_bytes: None,
             // When adding a new constant, set it to None in the earliest version, like this:
             // new_constant: None,
+            aliased_addresses: vec![],
         };
         for cur in 2..=version.0 {
             match cur {
@@ -1505,20 +1549,16 @@ impl ProtocolConfig {
                     cfg.feature_flags.ban_entry_init = true;
                     cfg.feature_flags.package_digest_hash_module = true;
 
-
                     cfg.feature_flags
                         .disallow_change_struct_type_params_on_upgrade = true;
-
 
                     cfg.max_move_identifier_len = Some(128);
                     cfg.feature_flags.no_extraneous_module_bytes = true;
                     cfg.feature_flags
                         .advance_to_highest_supported_protocol_version = true;
 
-
                     cfg.max_verifier_meter_ticks_per_function = Some(16_000_000);
                     cfg.max_meter_ticks_per_module = Some(16_000_000);
-
 
                     cfg.max_move_value_depth = Some(128);
 
@@ -1526,35 +1566,28 @@ impl ProtocolConfig {
 
                     cfg.gas_rounding_step = Some(1_000);
 
-
                     cfg.feature_flags.consensus_transaction_ordering =
                         ConsensusTransactionOrdering::ByGasPrice;
 
-
                     cfg.feature_flags.simplified_unwrap_then_delete = true;
-
 
                     cfg.feature_flags.upgraded_multisig_supported = true;
 
                     cfg.feature_flags.txn_base_cost_as_multiplier = true;
                     cfg.base_tx_cost_fixed = Some(1_000);
 
-
                     cfg.max_num_event_emit = Some(1024);
                     cfg.max_event_emit_size_total = Some(
                         256 /* former event count limit */ * 250 * 1024, /* size limit per event */
                     );
 
-
                     cfg.feature_flags.commit_root_state_digest = true;
 
                     cfg.feature_flags.loaded_child_object_format = true;
 
-
                     cfg.feature_flags.loaded_child_object_format_type = true;
                     cfg.feature_flags.narwhal_new_leader_election_schedule = true;
                     cfg.consensus_bad_nodes_stake_threshold = Some(20);
-
 
                     cfg.feature_flags.simple_conservation_checks = true;
                     cfg.max_publish_or_upgrade_per_ptb = Some(5);
@@ -1566,9 +1599,7 @@ impl ProtocolConfig {
                     cfg.max_jwk_votes_per_validator_per_epoch = Some(240);
                     cfg.max_age_of_jwk_in_epochs = Some(1);
 
-
                     cfg.gas_model_version = Some(8);
-
 
                     cfg.check_zklogin_id_cost_base = Some(200);
                     cfg.check_zklogin_issuer_cost_base = Some(200);
@@ -1579,9 +1610,7 @@ impl ProtocolConfig {
                     cfg.feature_flags.zklogin_supported_providers = BTreeSet::default();
                     cfg.feature_flags.recompute_has_public_transfer_in_execution = true;
 
-
                     cfg.execution_version = Some(2);
-
 
                     if chain != Chain::Mainnet {
                         cfg.feature_flags.accept_zklogin_in_multisig = true;
@@ -1595,13 +1624,11 @@ impl ProtocolConfig {
                     }
                     cfg.feature_flags.narwhal_certificate_v2 = true;
 
-
                     cfg.feature_flags.hardened_otw_check = true;
                     cfg.feature_flags.allow_receiving_object_id = true;
                     cfg.transfer_receive_object_cost_base = Some(52);
                     cfg.feature_flags.receive_objects = true;
                     cfg.feature_flags.enable_effects_v2 = true;
-
 
                     if chain != Chain::Mainnet && chain != Chain::Testnet {
                         cfg.feature_flags.enable_poseidon = true;
@@ -1609,7 +1636,6 @@ impl ProtocolConfig {
                         cfg.poseidon_bn254_cost_per_block = Some(10);
                     }
                     cfg.feature_flags.enable_coin_deny_list = true;
-
 
                     if chain != Chain::Mainnet && chain != Chain::Testnet {
                         cfg.feature_flags.enable_group_ops_native_functions = true;
@@ -1649,14 +1675,12 @@ impl ProtocolConfig {
                     cfg.consensus_max_transaction_size_bytes = Some(256 * 1024); // 256KB
                     cfg.consensus_max_transactions_in_block_bytes = Some(6 * 1_024 * 1024);
                 }
-                3 => {
-
-                }
-                4 => {
-
-                }
-                5 => {
-
+                3 => {}
+                4 => {}
+                5 => {}
+                6 => {}
+                7 => {
+                    cfg.feature_flags.additional_borrow_checks = true;
                 }
                 _ => panic!("unsupported version {:?}", version),
             }
@@ -1739,6 +1763,19 @@ impl ProtocolConfig {
     }
     pub fn set_consensus_max_transactions_in_block_bytes(&mut self, val: u64) {
         self.consensus_max_transactions_in_block_bytes = Some(val);
+    }
+
+    pub fn push_aliased_addresses_for_testing(
+        &mut self,
+        original: [u8; 32],
+        aliased: [u8; 32],
+        allowed_tx_digests: Vec<[u8; 32]>,
+    ) {
+        self.aliased_addresses.push(AliasedAddress {
+            original,
+            aliased,
+            allowed_tx_digests,
+        });
     }
 }
 
@@ -1861,6 +1898,20 @@ mod test {
     }
 
     #[test]
+    fn v7_only_enables_additional_borrow_checks() {
+        for chain in [Chain::Unknown, Chain::Mainnet, Chain::Testnet] {
+            let v6 = ProtocolConfig::get_for_version(ProtocolVersion::new(6), chain);
+            let v7 = ProtocolConfig::get_for_version(ProtocolVersion::new(7), chain);
+            assert!(!v6.additional_borrow_checks());
+            assert!(v7.additional_borrow_checks());
+            let mut expected = v6.feature_map();
+            expected.insert("additional_borrow_checks".to_owned(), true);
+            assert_eq!(v7.feature_map(), expected);
+            assert_eq!(v7.attr_map(), v6.attr_map());
+        }
+    }
+
+    #[test]
     fn test_getters() {
         let prot: ProtocolConfig =
             ProtocolConfig::get_for_version(ProtocolVersion::new(1), Chain::Unknown);
@@ -1904,9 +1955,9 @@ mod test {
             .lookup_attr("max_move_identifier_len".to_string())
             .is_none());
 
-        // But we did in version 9
+        // Mango enabled this in version 2.
         let prot: ProtocolConfig =
-            ProtocolConfig::get_for_version(ProtocolVersion::new(9), Chain::Unknown);
+            ProtocolConfig::get_for_version(ProtocolVersion::new(2), Chain::Unknown);
         assert!(
             prot.lookup_attr("max_move_identifier_len".to_string())
                 == Some(ProtocolConfigValue::u64(prot.max_move_identifier_len()))

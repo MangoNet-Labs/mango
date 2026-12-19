@@ -1,7 +1,7 @@
 // Copyright (c) MangoNet Labs Ltd.
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::base_types::AuthorityName;
+use crate::base_types::*;
 use crate::committee::{Committee, EpochId};
 use crate::crypto::{
     AuthorityKeyPair, AuthorityQuorumSignInfo, AuthoritySignInfo, AuthoritySignInfoTrait,
@@ -13,14 +13,15 @@ use crate::messages_checkpoint::CheckpointSequenceNumber;
 use crate::signature::VerifyParams;
 use crate::transaction::VersionedProtocolMessage;
 use fastcrypto::traits::KeyPair;
+use mgo_protocol_config::ProtocolConfig;
 use once_cell::sync::OnceCell;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use shared_crypto::intent::{Intent, IntentScope};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{Debug, Display, Formatter};
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 use std::sync::RwLock;
-use mgo_protocol_config::ProtocolConfig;
 
 pub static GOOGLE_JWK_BYTES: OnceCell<Arc<RwLock<Vec<u8>>>> = OnceCell::new();
 pub static TWITCH_JWK_BYTES: OnceCell<Arc<RwLock<Vec<u8>>>> = OnceCell::new();
@@ -102,7 +103,7 @@ pub trait Message {
     fn digest(&self) -> Self::DigestType;
 
     /// Perform cheap validity checks before any expensive crypto verification.
-    fn verify_user_input(&self) -> MgoResult;
+    // fn verify_user_input(&self) -> MgoResult;
 
     /// Verify that the message is from the correct epoch (e.g. for CertifiedCheckpointSummary
     /// we verify that the checkpoint is from the same epoch as the committee signatures).
@@ -112,7 +113,11 @@ pub trait Message {
 /// A message type that has an internal authenticator, such as SenderSignedData
 pub trait AuthenticatedMessage {
     /// Verify internal signatures, e.g. for Transaction we verify the user signature(s).
-    fn verify_message_signature(&self, verify_params: &VerifyParams) -> MgoResult;
+    fn verify_message_signature(
+        &self,
+        verify_params: &VerifyParams,
+        aliased_addresses: Option<&BTreeMap<MgoAddress, (MgoAddress, BTreeSet<TransactionDigest>)>>,
+    ) -> MgoResult;
 
     /// Checks that still need to be verified outside cache.
     fn verify_uncached_checks(&self, verify_params: &VerifyParams) -> MgoResult;
@@ -206,15 +211,21 @@ impl<T: Message> Envelope<T, EmptySignInfo> {
 }
 
 impl<T: Message + AuthenticatedMessage> Envelope<T, EmptySignInfo> {
-    pub fn verify_signature(&self, verify_params: &VerifyParams) -> MgoResult {
-        self.data.verify_message_signature(verify_params)
+    pub fn verify_signature(
+        &self,
+        verify_params: &VerifyParams,
+        aliased_addresses: Option<&BTreeMap<MgoAddress, (MgoAddress, BTreeSet<TransactionDigest>)>>,
+    ) -> MgoResult {
+        self.data
+            .verify_message_signature(verify_params, aliased_addresses)
     }
 
     pub fn verify(
         self,
         verify_params: &VerifyParams,
+        aliased_addresses: Option<&BTreeMap<MgoAddress, (MgoAddress, BTreeSet<TransactionDigest>)>>,
     ) -> MgoResult<VerifiedEnvelope<T, EmptySignInfo>> {
-        self.verify_signature(verify_params)?;
+        self.verify_signature(verify_params, aliased_addresses)?;
         Ok(VerifiedEnvelope::<T, EmptySignInfo>::new_from_verified(
             self,
         ))
@@ -270,9 +281,10 @@ where
         &self,
         committee: &Committee,
         verify_params: &VerifyParams,
+        aliased_addresses: Option<&BTreeMap<MgoAddress, (MgoAddress, BTreeSet<TransactionDigest>)>>,
     ) -> MgoResult {
         self.data.verify_epoch(self.auth_sig().epoch)?;
-        self.data.verify_message_signature(verify_params)?;
+        self.data.verify_message_signature(verify_params, aliased_addresses)?;
         self.auth_signature
             .verify_secure(self.data(), Intent::mgo_app(T::SCOPE), committee)
     }
@@ -281,8 +293,9 @@ where
         self,
         committee: &Committee,
         verify_params: &VerifyParams,
+        aliased_addresses: Option<&BTreeMap<MgoAddress, (MgoAddress, BTreeSet<TransactionDigest>)>>,
     ) -> MgoResult<VerifiedEnvelope<T, AuthoritySignInfo>> {
-        self.verify_signatures_authenticated(committee, verify_params)?;
+        self.verify_signatures_authenticated(committee, verify_params, aliased_addresses)?;
         Ok(VerifiedEnvelope::<T, AuthoritySignInfo>::new_from_verified(
             self,
         ))
@@ -365,9 +378,11 @@ where
         &self,
         committee: &Committee,
         verify_params: &VerifyParams,
+        aliased_addresses: Option<&BTreeMap<MgoAddress, (MgoAddress, BTreeSet<TransactionDigest>)>>,
     ) -> MgoResult {
         self.data.verify_epoch(self.auth_sig().epoch)?;
-        self.data.verify_message_signature(verify_params)?;
+        self.data
+            .verify_message_signature(verify_params, aliased_addresses)?;
         self.auth_signature
             .verify_secure(self.data(), Intent::mgo_app(T::SCOPE), committee)
     }
@@ -376,8 +391,9 @@ where
         self,
         committee: &Committee,
         verify_params: &VerifyParams,
+        aliased_addresses: Option<&BTreeMap<MgoAddress, (MgoAddress, BTreeSet<TransactionDigest>)>>,
     ) -> MgoResult<VerifiedEnvelope<T, AuthorityQuorumSignInfo<S>>> {
-        self.verify_signatures_authenticated(committee, verify_params)?;
+        self.verify_signatures_authenticated(committee, verify_params, aliased_addresses)?;
         Ok(VerifiedEnvelope::<T, AuthorityQuorumSignInfo<S>>::new_from_verified(self))
     }
 

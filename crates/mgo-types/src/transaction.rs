@@ -7,7 +7,7 @@ use crate::authenticator_state::ActiveJwk;
 use crate::committee::{EpochId, ProtocolVersion};
 use crate::crypto::{
     default_hash, AuthoritySignInfo, AuthoritySignature, AuthorityStrongQuorumSignInfo,
-    DefaultHash, Ed25519MgoSignature, EmptySignInfo, Signature, Signer, MgoSignatureInner,
+    DefaultHash, Ed25519MgoSignature, EmptySignInfo, MgoSignatureInner, Signature, Signer,
     ToFromBytes,
 };
 use crate::digests::ConsensusCommitDigest;
@@ -30,6 +30,7 @@ use crate::{
 use enum_dispatch::enum_dispatch;
 use fastcrypto::{encoding::Base64, hash::HashFunction};
 use itertools::Either;
+use mgo_protocol_config::{ProtocolConfig, SupportedProtocolVersions};
 use move_core_types::ident_str;
 use move_core_types::identifier::IdentStr;
 use move_core_types::{identifier::Identifier, language_storage::TypeTag};
@@ -44,7 +45,6 @@ use std::{
     iter,
 };
 use strum::IntoStaticStr;
-use mgo_protocol_config::{ProtocolConfig, SupportedProtocolVersions};
 use tap::Pipe;
 use tracing::trace;
 
@@ -1820,6 +1820,10 @@ impl TransactionData {
             self.gas_data().payment.clone(),
         )
     }
+
+    pub fn digest(&self) -> TransactionDigest {
+        TransactionDigest::new(default_hash(self))
+    }
 }
 
 #[enum_dispatch]
@@ -2174,7 +2178,24 @@ impl SenderSignedData {
             }
         );
 
-        self.verify_user_input()?;
+        // self.verify_user_input()?;
+        fp_ensure!(
+            self.0.len() == 1,
+            MgoError::UserInputError {
+                error: UserInputError::Unsupported(
+                    "SenderSignedData must contain exactly one transaction".to_string()
+                )
+            }
+        );
+        let tx_data = &self.intent_message().value;
+        fp_ensure!(
+            !tx_data.is_system_tx(),
+            MgoError::UserInputError {
+                error: UserInputError::Unsupported(
+                    "SenderSignedData must not contain system transaction".to_string()
+                )
+            }
+        );
 
         let tx_data = self.transaction_data();
         tx_data
@@ -2229,50 +2250,50 @@ impl Message for SenderSignedData {
         TransactionDigest::new(default_hash(&self.intent_message().value))
     }
 
-    fn verify_user_input(&self) -> MgoResult {
-        fp_ensure!(
-            self.0.len() == 1,
-            MgoError::UserInputError {
-                error: UserInputError::Unsupported(
-                    "SenderSignedData must contain exactly one transaction".to_string()
-                )
-            }
-        );
-        let tx_data = &self.intent_message().value;
-        fp_ensure!(
-            !tx_data.is_system_tx(),
-            MgoError::UserInputError {
-                error: UserInputError::Unsupported(
-                    "SenderSignedData must not contain system transaction".to_string()
-                )
-            }
-        );
-
-        // Verify signatures are well formed. Steps are ordered in asc complexity order
-        // to minimize abuse.
-        let signers = self.intent_message().value.signers();
-        // Signature number needs to match
-        fp_ensure!(
-            self.inner().tx_signatures.len() == signers.len(),
-            MgoError::SignerSignatureNumberMismatch {
-                actual: self.inner().tx_signatures.len(),
-                expected: signers.len()
-            }
-        );
-
-        // All required signers need to be sign.
-        let present_sigs = self.get_signer_sig_mapping(true)?;
-        for s in signers {
-            if !present_sigs.contains_key(&s) {
-                return Err(MgoError::SignerSignatureAbsent {
-                    expected: s.to_string(),
-                    actual: present_sigs.keys().map(|s| s.to_string()).collect(),
-                });
-            }
-        }
-
-        Ok(())
-    }
+    // fn verify_user_input(&self) -> MgoResult {
+    //     fp_ensure!(
+    //         self.0.len() == 1,
+    //         MgoError::UserInputError {
+    //             error: UserInputError::Unsupported(
+    //                 "SenderSignedData must contain exactly one transaction".to_string()
+    //             )
+    //         }
+    //     );
+    //     let tx_data = &self.intent_message().value;
+    //     fp_ensure!(
+    //         !tx_data.is_system_tx(),
+    //         MgoError::UserInputError {
+    //             error: UserInputError::Unsupported(
+    //                 "SenderSignedData must not contain system transaction".to_string()
+    //             )
+    //         }
+    //     );
+    //
+    //     // Verify signatures are well formed. Steps are ordered in asc complexity order
+    //     // to minimize abuse.
+    //     let signers = self.intent_message().value.signers();
+    //     // Signature number needs to match
+    //     fp_ensure!(
+    //         self.inner().tx_signatures.len() == signers.len(),
+    //         MgoError::SignerSignatureNumberMismatch {
+    //             actual: self.inner().tx_signatures.len(),
+    //             expected: signers.len()
+    //         }
+    //     );
+    //
+    //     // All required signers need to be sign.
+    //     let present_sigs = self.get_signer_sig_mapping(true)?;
+    //     for s in signers {
+    //         if !present_sigs.contains_key(&s) {
+    //             return Err(MgoError::SignerSignatureAbsent {
+    //                 expected: s.to_string(),
+    //                 actual: present_sigs.keys().map(|s| s.to_string()).collect(),
+    //             });
+    //         }
+    //     }
+    //
+    //     Ok(())
+    // }
 
     fn verify_epoch(&self, epoch: EpochId) -> MgoResult {
         for sig in &self.inner().tx_signatures {
@@ -2294,7 +2315,11 @@ impl AuthenticatedMessage for SenderSignedData {
         Ok(())
     }
 
-    fn verify_message_signature(&self, verify_params: &VerifyParams) -> MgoResult {
+    fn verify_message_signature(
+        &self,
+        verify_params: &VerifyParams,
+        aliased_addresses: Option<&BTreeMap<MgoAddress, (MgoAddress, BTreeSet<TransactionDigest>)>>,
+    ) -> MgoResult {
         fp_ensure!(
             self.0.len() == 1,
             MgoError::UserInputError {
@@ -2307,8 +2332,21 @@ impl AuthenticatedMessage for SenderSignedData {
             return Ok(());
         }
 
+        // Replace signers with their aliased addresses if they exist.
+        let mut signers: NonEmpty<_> = self.intent_message().value.signers();
+        if let Some(aliased_addresses) = aliased_addresses {
+            for signer in signers.iter_mut() {
+                if let Some((aliased, allowed_digests)) = aliased_addresses.get(signer) {
+                    let digest = self.intent_message().value.digest();
+                    if allowed_digests.contains(&digest) {
+                        *signer = *aliased;
+                    }
+                }
+            }
+        }
+
         // Verify signatures. Steps are ordered in asc complexity order to minimize abuse.
-        let signers = self.intent_message().value.signers();
+        // let signers = self.intent_message().value.signers();
         // Signature number needs to match
         fp_ensure!(
             self.inner().tx_signatures.len() == signers.len(),

@@ -6,10 +6,10 @@ use super::*;
 use crate::base_types::random_object_ref;
 use crate::committee::Committee;
 use crate::crypto::bcs_signable_test::{get_obligation_input, Foo};
-use crate::crypto::Secp256k1MgoSignature;
 use crate::crypto::MgoKeyPair;
 use crate::crypto::MgoSignature;
 use crate::crypto::MgoSignatureInner;
+use crate::crypto::Secp256k1MgoSignature;
 use crate::crypto::VerificationObligation;
 use crate::crypto::{
     get_key_pair, AccountKeyPair, AuthorityKeyPair, AuthorityPublicKeyBytes,
@@ -59,7 +59,7 @@ fn test_signed_values() {
         ),
         vec![&sender_sec],
     )
-    .verify(&Default::default())
+    .verify(&Default::default(), None)
     .unwrap();
 
     let bad_transaction = VerifiedTransaction::new_unchecked(Transaction::from_data_and_signer(
@@ -81,7 +81,7 @@ fn test_signed_values() {
         AuthorityPublicKeyBytes::from(sec1.public()),
     );
     assert!(v
-        .verify_authenticated(&committee, &Default::default())
+        .verify_authenticated(&committee, &Default::default(), None)
         .is_ok());
 
     let v = SignedTransaction::new(
@@ -91,7 +91,7 @@ fn test_signed_values() {
         AuthorityPublicKeyBytes::from(sec2.public()),
     );
     assert!(v
-        .verify_authenticated(&committee, &Default::default())
+        .verify_authenticated(&committee, &Default::default(), None)
         .is_err());
 
     let v = SignedTransaction::new(
@@ -101,7 +101,7 @@ fn test_signed_values() {
         AuthorityPublicKeyBytes::from(sec3.public()),
     );
     assert!(v
-        .verify_authenticated(&committee, &Default::default())
+        .verify_authenticated(&committee, &Default::default(), None)
         .is_err());
 
     let v = SignedTransaction::new(
@@ -111,7 +111,7 @@ fn test_signed_values() {
         AuthorityPublicKeyBytes::from(sec1.public()),
     );
     assert!(v
-        .verify_authenticated(&committee, &Default::default())
+        .verify_authenticated(&committee, &Default::default(), None)
         .is_err());
 }
 
@@ -144,7 +144,7 @@ fn test_certificates() {
         ),
         vec![&sender_sec],
     )
-    .verify(&Default::default())
+    .verify(&Default::default(), None)
     .unwrap();
 
     let v1 = SignedTransaction::new(
@@ -177,7 +177,7 @@ fn test_certificates() {
     let c =
         CertifiedTransaction::new(transaction.clone().into_message(), sigs, &committee).unwrap();
     assert!(c
-        .verify_signatures_authenticated(&committee, &Default::default())
+        .verify_signatures_authenticated(&committee, &Default::default(), None)
         .is_ok());
 
     let sigs = vec![v1.auth_sig().clone(), v3.auth_sig().clone()];
@@ -480,7 +480,7 @@ fn test_digest_caching() {
         ),
         vec![&ssec2],
     )
-    .verify(&Default::default())
+    .verify(&Default::default(), None)
     .unwrap();
 
     let mut signed_tx = SignedTransaction::new(
@@ -490,7 +490,7 @@ fn test_digest_caching() {
         AuthorityPublicKeyBytes::from(sec1.public()),
     );
     assert!(signed_tx
-        .verify_signatures_authenticated(&committee, &Default::default())
+        .verify_signatures_authenticated(&committee, &Default::default(), None)
         .is_ok());
 
     let initial_digest = *signed_tx.digest();
@@ -606,7 +606,7 @@ fn test_user_signature_committed_in_signed_transactions() {
         gas_price,
     );
     let transaction_a = Transaction::from_data_and_signer(tx_data.clone(), vec![&sender_sec])
-        .verify(&Default::default())
+        .verify(&Default::default(), None)
         .unwrap();
     // transaction_b intentionally invalid (sender does not match signer).
     let transaction_b = VerifiedTransaction::new_unchecked(Transaction::from_data_and_signer(
@@ -707,7 +707,7 @@ fn test_sponsored_transaction_message() {
         tx_data.clone(),
         vec![sender_sig.clone(), sponsor_sig.clone()],
     )
-    .verify(&Default::default())
+    .verify(&Default::default(), None)
     .unwrap();
 
     assert_eq!(
@@ -723,13 +723,13 @@ fn test_sponsored_transaction_message() {
         tx_data.clone(),
         vec![sponsor_sig.clone(), sender_sig.clone()],
     )
-    .verify(&Default::default())
+    .verify(&Default::default(), None)
     .unwrap();
 
     // Test incomplete signature lists (missing sponsor sig)
     assert!(matches!(
         Transaction::from_generic_sig_data(tx_data.clone(), vec![sender_sig.clone()],)
-            .verify(&Default::default())
+            .verify(&Default::default(), None)
             .unwrap_err(),
         MgoError::SignerSignatureNumberMismatch { .. }
     ));
@@ -737,7 +737,7 @@ fn test_sponsored_transaction_message() {
     // Test incomplete signature lists (missing sender sig)
     assert!(matches!(
         Transaction::from_generic_sig_data(tx_data.clone(), vec![sponsor_sig.clone()],)
-            .verify(&Default::default())
+            .verify(&Default::default(), None)
             .unwrap_err(),
         MgoError::SignerSignatureNumberMismatch { .. }
     ));
@@ -751,7 +751,7 @@ fn test_sponsored_transaction_message() {
             tx_data.clone(),
             vec![sender_sig, sponsor_sig.clone(), third_party_sig.clone()],
         )
-        .verify(&Default::default())
+        .verify(&Default::default(), None)
         .unwrap_err(),
         MgoError::SignerSignatureNumberMismatch { .. }
     ));
@@ -759,7 +759,7 @@ fn test_sponsored_transaction_message() {
     // Test irrelevant sigs
     assert!(matches!(
         Transaction::from_generic_sig_data(tx_data, vec![sponsor_sig, third_party_sig],)
-            .verify(&Default::default())
+            .verify(&Default::default(), None)
             .unwrap_err(),
         MgoError::SignerSignatureAbsent { .. }
     ));
@@ -921,7 +921,7 @@ fn verify_sender_signature_correctly_with_flag() {
     tx_data_3.gas_data_mut().owner = tx_data_3.sender();
 
     let transaction = Transaction::from_data_and_signer(tx_data, vec![&sender_kp])
-        .verify(&Default::default())
+        .verify(&Default::default(), None)
         .unwrap();
 
     // create tx also signed by authority
@@ -950,7 +950,7 @@ fn verify_sender_signature_correctly_with_flag() {
         .is_ok());
 
     let transaction_1 = Transaction::from_data_and_signer(tx_data_2, vec![&sender_kp_2])
-        .verify(&Default::default())
+        .verify(&Default::default(), None)
         .unwrap();
 
     let signed_tx_1 = SignedTransaction::new(
@@ -992,8 +992,8 @@ fn verify_sender_signature_correctly_with_flag() {
     let tx_32 = tx_3.clone();
 
     // r1 signature tx verifies ok
-    assert!(tx_3.verify(&Default::default()).is_ok());
-    let verified_tx_3 = tx_31.verify(&Default::default()).unwrap();
+    assert!(tx_3.verify(&Default::default(), None).is_ok());
+    let verified_tx_3 = tx_31.verify(&Default::default(), None).unwrap();
     // r1 signature verified and accepted by authority
     let signed_tx_3 = SignedTransaction::new(
         committee.epoch(),
@@ -1279,7 +1279,7 @@ fn test_certificate_digest() {
             ),
             vec![&sender_sec],
         )
-        .verify(&Default::default())
+        .verify(&Default::default(), None)
         .unwrap()
     };
 
@@ -1304,7 +1304,7 @@ fn test_certificate_digest() {
 
         let cert = CertifiedTransaction::new(transaction.clone().into_message(), sigs, &committee)
             .unwrap();
-        cert.verify_signatures_authenticated(&committee, &Default::default())
+        cert.verify_signatures_authenticated(&committee, &Default::default(), None)
             .unwrap();
         cert
     };
