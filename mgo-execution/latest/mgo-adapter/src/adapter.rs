@@ -141,9 +141,8 @@ mod checked {
 
     /// Run the bytecode verifier with a meter limit
     ///
-    /// This function only fails if the verification does not complete within the limit.  If the
-    /// modules fail to verify but verification completes within the meter limit, the function
-    /// succeeds.
+    /// Reject timeouts and signing-critical borrow errors. Other verifier errors
+    /// are handled by the execution-time verifier.
     #[instrument(level = "trace", skip_all)]
     pub fn run_metered_move_bytecode_verifier(
         modules: &[CompiledModule],
@@ -158,7 +157,7 @@ mod checked {
                 .start_timer();
 
             if let Err(e) = verify_module_with_config_metered(verifier_config, module, meter) {
-                // Check that the status indicates mtering timeout
+                // Preserve the upstream signing rejection path for borrow errors.
                 if check_for_verifier_timeout(&e.major_status()) {
                     // Discard success timer, but record timeout/failure timer
                     metrics

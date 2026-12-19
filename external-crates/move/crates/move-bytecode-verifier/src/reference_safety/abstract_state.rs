@@ -18,6 +18,7 @@ use move_binary_format::{
 };
 use move_borrow_graph::references::RefID;
 use move_core_types::vm_status::StatusCode;
+use move_vm_config::verifier::VerifierConfig;
 use std::collections::{BTreeMap, BTreeSet};
 
 type BorrowGraph = move_borrow_graph::graph::BorrowGraph<(), Label>;
@@ -267,7 +268,10 @@ impl AbstractState {
     }
 
     /// checks if local@idx is mutably borrowed
-    fn is_local_mutably_borrowed(&self, idx: LocalIndex) -> bool {
+    fn is_local_mutably_borrowed(&self, idx: LocalIndex, config: &VerifierConfig) -> bool {
+        if config.additional_borrow_checks && self.has_full_borrows(self.frame_root()) {
+            return true;
+        }
         self.has_consistent_mutable_borrows(self.frame_root(), Some(Label::Local(idx)))
     }
 
@@ -304,6 +308,7 @@ impl AbstractState {
         &mut self,
         offset: CodeOffset,
         local: LocalIndex,
+        config: &VerifierConfig,
     ) -> PartialVMResult<AbstractValue> {
         match safe_unwrap!(self.locals.get(local as usize)) {
             AbstractValue::Reference(id) => {
@@ -312,7 +317,7 @@ impl AbstractState {
                 self.add_copy(id, new_id);
                 Ok(AbstractValue::Reference(new_id))
             }
-            AbstractValue::NonReference if self.is_local_mutably_borrowed(local) => {
+            AbstractValue::NonReference if self.is_local_mutably_borrowed(local, config) => {
                 Err(self.error(StatusCode::COPYLOC_EXISTS_BORROW_ERROR, offset))
             }
             AbstractValue::NonReference => Ok(AbstractValue::NonReference),
@@ -416,10 +421,13 @@ impl AbstractState {
         offset: CodeOffset,
         mut_: bool,
         local: LocalIndex,
+        config: &VerifierConfig,
     ) -> PartialVMResult<AbstractValue> {
-        // nothing to check in case borrow is mutable since the frame cannot have an full borrow/
-        // epsilon outgoing edge
-        if !mut_ && self.is_local_mutably_borrowed(local) {
+        if !mut_ && self.is_local_mutably_borrowed(local, config) {
+            return Err(self.error(StatusCode::BORROWLOC_EXISTS_BORROW_ERROR, offset));
+        }
+
+        if config.additional_borrow_checks && mut_ && self.has_full_borrows(self.frame_root()) {
             return Err(self.error(StatusCode::BORROWLOC_EXISTS_BORROW_ERROR, offset));
         }
 
@@ -708,6 +716,43 @@ impl AbstractState {
             borrow_graph,
             next_id,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn full_frame_borrow_prevents_local_access() {
+        // Test the verifier's abstract state directly, without executable bytecode.
+        let mut state = AbstractState {
+            current_function: None,
+            locals: vec![AbstractValue::NonReference],
+            borrow_graph: BorrowGraph::new(),
+            next_id: 2,
+        };
+        let frame = state.frame_root();
+        state.borrow_graph.new_ref(frame, true);
+        let borrow = state.new_ref(false);
+        state.add_borrow(frame, borrow);
+        let config = VerifierConfig::default();
+        assert_eq!(
+            state.copy_loc(0, 0, &config).unwrap_err().major_status(),
+            StatusCode::COPYLOC_EXISTS_BORROW_ERROR
+        );
+        for mutable in [false, true] {
+            assert_eq!(
+                state
+                    .borrow_loc(0, mutable, 0, &config)
+                    .unwrap_err()
+                    .major_status(),
+                StatusCode::BORROWLOC_EXISTS_BORROW_ERROR
+            );
+        }
+        state.release(borrow);
+        assert!(state.copy_loc(0, 0, &config).is_ok());
+        assert!(state.borrow_loc(0, true, 0, &config).is_ok());
     }
 }
 

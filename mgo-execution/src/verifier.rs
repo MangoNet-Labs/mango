@@ -8,9 +8,8 @@ use mgo_types::error::MgoResult;
 pub trait Verifier {
     /// Run the bytecode verifier with a meter limit
     ///
-    /// This function only fails if the verification does not complete within the limit.  If the
-    /// modules fail to verify but verification completes within the meter limit, the function
-    /// succeeds.
+    /// Reject verifier timeouts and any additional signing-critical errors
+    /// specified by this execution version.
     fn meter_compiled_modules(
         &mut self,
         protocol_config: &ProtocolConfig,
