@@ -49,7 +49,7 @@ criterion.workspace = true
 serde_test.workspace = true
 test-utils = { path = "../test-utils", package = "narwhal-test-utils" }
 
-[target.'cfg(not(target_env = "msvc"))'.build-dependencies]
+[target.'cfg(not(windows))'.build-dependencies]
 protobuf-src.workspace = true
 
 [build-dependencies]

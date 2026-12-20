@@ -9,7 +9,8 @@ use std::{
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 fn main() -> Result<()> {
-    #[cfg(not(target_env = "msvc"))]
+    // Native Windows builds use protoc from PROTOC or PATH.
+    #[cfg(not(windows))]
     std::env::set_var("PROTOC", protobuf_src::protoc());
 
     let out_dir = if env::var("DUMP_GENERATED_GRPC").is_ok() {
@@ -31,6 +32,11 @@ fn main() -> Result<()> {
 
     build_anemo_services(&out_dir);
 
+    #[cfg(windows)]
+    {
+        println!("cargo:rerun-if-env-changed=PROTOC");
+        println!("cargo:rerun-if-env-changed=PROTOC_INCLUDE");
+    }
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=proto");
     println!("cargo:rerun-if-env-changed=DUMP_GENERATED_GRPC");
