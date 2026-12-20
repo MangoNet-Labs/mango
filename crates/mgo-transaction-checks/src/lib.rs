@@ -59,9 +59,8 @@ mod checked {
             protocol_config,
             reference_gas_price,
             gas,
-            transaction.gas_budget(),
-            transaction.gas_price(),
-            transaction.kind(),
+            transaction,
+            true, // gas_ownership_checks
         )
     }
 
@@ -143,11 +142,13 @@ mod checked {
     /// bypasses many of the normal object checks
     pub fn check_dev_inspect_input(
         config: &ProtocolConfig,
-        kind: &TransactionKind,
+        transaction: &TransactionData,
         input_objects: InputObjects,
         // TODO: check ReceivingObjects for dev inspect?
         _receiving_objects: ReceivingObjects,
-    ) -> MgoResult<CheckedInputObjects> {
+        reference_gas_price: u64,
+    ) -> MgoResult<(MgoGasStatus, CheckedInputObjects)> {
+        let kind = transaction.kind();
         kind.validity_check(config)?;
         if kind.is_system_tx() {
             return Err(UserInputError::Unsupported(format!(
@@ -174,7 +175,16 @@ mod checked {
             }
         }
 
-        Ok(input_objects.into_checked())
+        // Dev-inspect can relax ownership checks, but not gas type, budget or balance.
+        let gas_status = check_gas(
+            &input_objects,
+            config,
+            reference_gas_price,
+            transaction.gas(),
+            transaction,
+            false, // gas_ownership_checks
+        )?;
+        Ok((gas_status, input_objects.into_checked()))
     }
 
     // Common checks performed for transactions and certificates.
@@ -324,13 +334,14 @@ mod checked {
         protocol_config: &ProtocolConfig,
         reference_gas_price: u64,
         gas: &[ObjectRef],
-        gas_budget: u64,
-        gas_price: u64,
-        tx_kind: &TransactionKind,
+        transaction: &TransactionData,
+        gas_ownership_checks: bool,
     ) -> MgoResult<MgoGasStatus> {
-        if tx_kind.is_system_tx() {
+        if transaction.kind().is_system_tx() {
             Ok(MgoGasStatus::new_unmetered())
         } else {
+            let gas_budget = transaction.gas_budget();
+            let gas_price = transaction.gas_price();
             let gas_status =
                 MgoGasStatus::new(gas_budget, gas_price, reference_gas_price, protocol_config)?;
 
@@ -346,7 +357,11 @@ mod checked {
                 })?;
                 gas_objects.push(obj);
             }
-            gas_status.check_gas_balance(&gas_objects, gas_budget)?;
+            if gas_ownership_checks {
+                gas_status.check_gas_balance(&gas_objects, gas_budget)?;
+            } else {
+                gas_status.check_gas_data(&gas_objects, gas_budget)?;
+            }
             Ok(gas_status)
         }
     }

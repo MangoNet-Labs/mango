@@ -89,7 +89,7 @@ use mgo_types::effects::{
 use mgo_types::error::{ExecutionError, UserInputError};
 use mgo_types::event::{Event, EventID};
 use mgo_types::executable_transaction::VerifiedExecutableTransaction;
-use mgo_types::gas::{GasCostSummary, MgoGasStatus};
+use mgo_types::gas::GasCostSummary;
 use mgo_types::inner_temporary_store::{
     InnerTemporaryStore, ObjectMap, TemporaryModuleResolver, TemporaryPackageStore, TxCoins,
     WrittenObjects,
@@ -1700,7 +1700,7 @@ impl AuthorityState {
         let owner = gas_sponsor.unwrap_or(sender);
         // Payment might be empty here, but it's fine we'll have to deal with it later after reading all the input objects.
         let payment = gas_objects.unwrap_or_default();
-        let transaction = TransactionData::V1(TransactionDataV1 {
+        let mut transaction = TransactionData::V1(TransactionDataV1 {
             kind: transaction_kind.clone(),
             sender,
             gas_data: GasData {
@@ -1762,25 +1762,19 @@ impl AuthorityState {
             // only lightweight checks on the transaction input. And if the gas field is empty, that means we will
             // use the dummy gas object so we need to add it to the input objects vector.
             if transaction.gas().is_empty() {
+                transaction.gas_data_mut().payment = gas_objects.clone();
                 input_objects.push(ObjectReadResult::new(
                     InputObjectKind::ImmOrOwnedMoveObject(gas_objects[0]),
                     dummy_gas_object.into(),
                 ));
             }
-            let checked_input_objects = mgo_transaction_checks::check_dev_inspect_input(
+            mgo_transaction_checks::check_dev_inspect_input(
                 protocol_config,
-                &transaction_kind,
+                &transaction,
                 input_objects,
                 receiving_objects,
-            )?;
-            let gas_status = MgoGasStatus::new(
-                max_tx_gas,
-                transaction.gas_price(),
                 reference_gas_price,
-                protocol_config,
-            )?;
-
-            (gas_status, checked_input_objects)
+            )?
         } else {
             // If we are not skipping checks, then we call the check_transaction_input function and its dummy gas
             // variant which will perform full fledged checks just like a real transaction execution.
