@@ -852,6 +852,79 @@ async fn test_dev_inspect_gas_coin_argument() {
 }
 
 #[tokio::test]
+async fn test_dev_inspect_gas_payments() {
+    use mgo_types::{coin::Coin, object::MoveObject};
+
+    let (_validator, fullnode) = init_state_validator_with_fullnode().await;
+    let sender = MgoAddress::random_for_testing_only();
+    let sponsor = MgoAddress::random_for_testing_only();
+    let budget = fullnode
+        .epoch_store_for_testing()
+        .protocol_config()
+        .max_tx_gas();
+    let first = Object::new_gas_with_balance_and_owner_for_testing(budget / 2, sponsor);
+    let second = Object::new_gas_with_balance_and_owner_for_testing(budget, sponsor);
+    let other = Object::new_move(
+        MoveObject::new_coin(
+            Coin::type_(TypeTag::U64).into(),
+            OBJECT_START_VERSION,
+            ObjectID::random(),
+            budget,
+        ),
+        Owner::AddressOwner(sponsor),
+        TransactionDigest::genesis_marker(),
+    );
+    let a = first.compute_object_reference();
+    let b = second.compute_object_reference();
+    let non_mgo = other.compute_object_reference();
+    for object in [first, second, other] {
+        fullnode.insert_genesis_object(object).await;
+    }
+
+    let mut builder = ProgrammableTransactionBuilder::new();
+    builder.pay_mgo(vec![sender], vec![1]).unwrap();
+    let kind = TransactionKind::programmable(builder.finish());
+    let inspect = |payment, budget, skip_checks| {
+        fullnode.dev_inspect_transaction_block(
+            sender,
+            kind.clone(),
+            None,
+            Some(budget),
+            Some(sponsor),
+            payment,
+            None,
+            skip_checks,
+        )
+    };
+
+    let err = inspect(Some(vec![b, non_mgo]), budget, None)
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        UserInputError::try_from(err).unwrap(),
+        UserInputError::InvalidGasObject { object_id } if object_id == non_mgo.0
+    ));
+    let err = inspect(Some(vec![a]), budget, Some(true))
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        UserInputError::try_from(err).unwrap(),
+        UserInputError::GasBalanceTooLow { .. }
+    ));
+    let err = inspect(None, budget + 1, Some(true)).await.unwrap_err();
+    assert!(matches!(
+        UserInputError::try_from(err).unwrap(),
+        UserInputError::GasBudgetTooHigh { .. }
+    ));
+    for skip_checks in [true, false] {
+        let result = inspect(Some(vec![a, b]), budget, Some(skip_checks))
+            .await
+            .unwrap();
+        assert!(result.error.is_none(), "{:?}", result.error);
+    }
+}
+
+#[tokio::test]
 async fn test_dev_inspect_gas_price() {
     let (_, fullnode, _object_basics) =
         init_state_with_ids_and_object_basics_with_fullnode(vec![]).await;
