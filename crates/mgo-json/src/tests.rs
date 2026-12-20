@@ -882,6 +882,8 @@ fn test_convert_string_vec() {
 
 #[test]
 fn test_string_vec_df_name_child_id_eq() {
+    use fastcrypto::hash::{Blake2b256, HashFunction, Keccak256};
+
     let parent_id =
         ObjectID::from_str("0x13a3ab664bfbdff0ab03cd1ce8c6fb3f31a8803f2e6e0b14b610f8e94fcb8509")
             .unwrap();
@@ -918,21 +920,53 @@ fn test_string_vec_df_name_child_id_eq() {
         )],
     });
 
-    let mgo_json = MgoJsonValue::new(name).unwrap();
-    let bcs2 = mgo_json.to_bcs_bytes(&layout).unwrap();
-
-    let child_id = derive_dynamic_field_id(
-        parent_id,
-        &parse_mgo_type_tag(
-            "0x3278d6445c6403c96abe9e25cc1213a85de2bd627026ee57906691f9bbf2bf8a::domain::Domain",
-        )
-        .unwrap(),
-        &bcs2,
+    // Reference input from MystenLabs/sui mainnet-v1.18.1 (266bdf43c2bd),
+    // crates/sui-json/src/tests.rs. Both the second label and the hash
+    // domain differ from Mango. Keep the historical value tied to its input.
+    let tag = parse_mgo_type_tag(
+        "0x3278d6445c6403c96abe9e25cc1213a85de2bd627026ee57906691f9bbf2bf8a::domain::Domain",
     )
     .unwrap();
+    let encoded_tag = bcs::to_bytes(&tag).unwrap();
+    let encode = |input| {
+        MgoJsonValue::new(input)
+            .unwrap()
+            .to_bcs_bytes(&layout)
+            .unwrap()
+    };
+    let historical_key = encode(json!({"labels": ["0x0001", "sui"]}));
+    let mango_key = encode(name);
+    assert_eq!(historical_key, b"\x02\x060x0001\x03sui");
+    assert_eq!(mango_key, b"\x02\x060x0001\x03mgo");
 
+    // Fixed 64-bit reference encoding, independent of the host word size.
+    let reference = |key: &[u8]| {
+        let mut bytes = vec![0xf0];
+        bytes.extend_from_slice(parent_id.as_ref());
+        bytes.extend_from_slice(&(key.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(key);
+        bytes.extend_from_slice(&encoded_tag);
+        bytes
+    };
+    let historical = reference(&historical_key);
+    let mango = reference(&mango_key);
+    let child_id = ObjectID::try_from(Blake2b256::digest(&historical).as_ref()).unwrap();
     assert_eq!(
         "0x2c2e361ee262b9f1f9a930e27e092cce5906b1e63a699ee60aec2de452ab9c70",
         child_id.to_string()
     );
+
+    // Test the production entry point with the Mango key against a separately
+    // encoded reference. A label-only or a domain-only change must not pass.
+    let actual = derive_dynamic_field_id(parent_id, &tag, &mango_key).unwrap();
+    let expected = ObjectID::try_from(Keccak256::digest(&mango).as_ref()).unwrap();
+    assert_eq!(actual, expected);
+    // Independent 64-bit vector using Go x/crypto/sha3.NewLegacyKeccak256.
+    assert_eq!(
+        "0xc892ce471f5726c63805b73dda0e72d4fb7d8231f211c6f6bbe08539899dad42",
+        actual.to_string()
+    );
+    assert_ne!(actual, child_id);
+    assert_ne!(Blake2b256::digest(&mango).as_ref(), child_id.as_ref());
+    assert_ne!(Keccak256::digest(&historical).as_ref(), child_id.as_ref());
 }
