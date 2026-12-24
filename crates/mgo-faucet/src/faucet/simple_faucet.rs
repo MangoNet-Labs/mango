@@ -21,7 +21,7 @@ use ttl_cache::TtlCache;
 use typed_store::Map;
 
 use mgo_json_rpc_types::{
-    OwnedObjectRef, MgoObjectDataOptions, MgoTransactionBlockEffectsAPI,
+    OwnedObjectRef, MgoObjectDataOptions, MgoObjectResponse, MgoTransactionBlockEffectsAPI,
     MgoTransactionBlockResponse, MgoTransactionBlockResponseOptions,
 };
 use mgo_keys::keystore::AccountKeystore;
@@ -29,7 +29,7 @@ use mgo_sdk::wallet_context::WalletContext;
 use mgo_types::object::Owner;
 use mgo_types::quorum_driver_types::ExecuteTransactionRequestType;
 use mgo_types::{
-    base_types::{ObjectID, MgoAddress, TransactionDigest},
+    base_types::{ObjectID, MgoAddress, ObjectRef, TransactionDigest},
     gas_coin::GasCoin,
     transaction::{Transaction, TransactionData},
 };
@@ -86,7 +86,7 @@ enum GasCoinResponse {
     InvalidGasCoin(ObjectID),
     NoGasCoinAvailable,
     UnknownGasCoin(ObjectID),
-    ValidGasCoin(ObjectID),
+    ValidGasCoin(ObjectRef),
 }
 
 // TODO: replace this with dryrun at the SDK level
@@ -194,30 +194,7 @@ impl SimpleFaucet {
         let arc_faucet = Arc::new(faucet);
         let batch_clone = Arc::downgrade(&arc_faucet);
         spawn_monitored_task!(async move {
-            info!("Starting task to handle batch faucet requests.");
-            loop {
-                match batch_transfer_gases(
-                    &batch_clone,
-                    &mut receiver,
-                    &mut rx_batch_transfer_shutdown,
-                )
-                .await
-                {
-                    Ok(response) => {
-                        if response == TransactionDigest::ZERO {
-                            info!("Batch transfer incomplete due to faucet shutting down.");
-                        } else {
-                            info!(
-                                "Batch transfer completed with transaction digest: {:?}",
-                                response
-                            );
-                        }
-                    }
-                    Err(err) => {
-                        error!("{:?}", err);
-                    }
-                }
-            }
+            run_batch_worker(&batch_clone, &mut receiver, &mut rx_batch_transfer_shutdown).await;
         });
         // Retrying all the pending transactions from the WAL, before continuing.  Ignore return
         // values -- if the executions failed, the pending coins will simply remain in the WAL, and
@@ -303,9 +280,9 @@ impl SimpleFaucet {
         };
 
         match self.get_gas_coin_and_check_faucet_owner(coin_id).await {
-            Ok(Some(gas_coin)) if gas_coin.value() >= total_amount => {
+            Ok(Some((gas_coin, coin_ref))) if gas_coin.value() >= total_amount => {
                 info!(?uuid, ?coin_id, "balance: {}", gas_coin.value());
-                GasCoinResponse::ValidGasCoin(coin_id)
+                GasCoinResponse::ValidGasCoin(coin_ref)
             }
 
             Ok(Some(_)) => {
@@ -334,7 +311,7 @@ impl SimpleFaucet {
     async fn get_coin(
         &self,
         coin_id: ObjectID,
-    ) -> anyhow::Result<Option<(Option<Owner>, GasCoin)>> {
+    ) -> anyhow::Result<Option<(Option<Owner>, GasCoin, ObjectRef)>> {
         let client = self.wallet.get_client().await?;
         let gas_obj = client
             .read_api()
@@ -346,12 +323,72 @@ impl SimpleFaucet {
                     .with_content(),
             )
             .await?;
-        let o = gas_obj.data;
-        if let Some(o) = o {
-            Ok(GasCoin::try_from(&o).ok().map(|coin| (o.owner, coin)))
-        } else {
-            Ok(None)
+        Ok(Self::decode_coin(coin_id, gas_obj))
+    }
+
+    fn decode_coin(
+        expected: ObjectID,
+        response: MgoObjectResponse,
+    ) -> Option<(Option<Owner>, GasCoin, ObjectRef)> {
+        if response.error.is_some() {
+            return None;
         }
+        let data = response.data?;
+        let coin = GasCoin::try_from(&data).ok()?;
+        if data.object_id != expected || *coin.id() != expected || data.type_.is_none() {
+            return None;
+        }
+        let reference = data.object_ref();
+        Some((data.owner, coin, reference))
+    }
+
+    // A receipt can contain multiple coins. Reject partial or misordered
+    // batches so that the caller can fall back to independent lookups.
+    fn receipt_amounts(ids: &[ObjectID], responses: Vec<MgoObjectResponse>) -> Option<Vec<u64>> {
+        if ids.len() != responses.len() {
+            return None;
+        }
+        ids.iter()
+            .zip(responses)
+            .map(|(&id, response)| Self::decode_coin(id, response).map(|(_, coin, _)| coin.value()))
+            .collect()
+    }
+
+    async fn try_receipt_batch(&self, ids: &[ObjectID]) -> Option<Vec<u64>> {
+        let client = self.wallet.get_client().await.ok()?;
+        let options = MgoObjectDataOptions::new()
+            .with_type()
+            .with_owner()
+            .with_content();
+        let responses = client
+            .read_api()
+            .multi_get_object_with_options(ids.to_vec(), options)
+            .await
+            .ok()?;
+        Self::receipt_amounts(ids, responses)
+    }
+
+    async fn read_receipt_amounts(&self, ids: &[ObjectID]) -> Vec<u64> {
+        if ids.len() > 1 {
+            if let Some(amounts) = self.try_receipt_batch(ids).await {
+                return amounts;
+            }
+        }
+
+        futures::future::join_all(ids.iter().map(|&coin_id| async move {
+            match self.get_coin(coin_id).await {
+                Ok(Some((_, coin, _))) => coin.value(),
+                result => {
+                    info!(
+                        ?coin_id,
+                        ?result,
+                        "Could not find coin after successful transaction"
+                    );
+                    0
+                }
+            }
+        }))
+        .await
     }
 
     /// Similar to get_coin but checks that the owner is the active
@@ -360,15 +397,17 @@ impl SimpleFaucet {
     async fn get_gas_coin_and_check_faucet_owner(
         &self,
         coin_id: ObjectID,
-    ) -> anyhow::Result<Option<GasCoin>> {
+    ) -> anyhow::Result<Option<(GasCoin, ObjectRef)>> {
         let gas_obj = self.get_coin(coin_id).await?;
         info!(?coin_id, "Reading gas coin object: {:?}", gas_obj);
-        Ok(gas_obj.and_then(|(owner_opt, coin)| match owner_opt {
-            Some(Owner::AddressOwner(owner_addr)) if owner_addr == self.active_address => {
-                Some(coin)
-            }
-            _ => None,
-        }))
+        Ok(
+            gas_obj.and_then(|(owner_opt, coin, coin_ref)| match owner_opt {
+                Some(Owner::AddressOwner(owner_addr)) if owner_addr == self.active_address => {
+                    Some((coin, coin_ref))
+                }
+                _ => None,
+            }),
+        )
     }
 
     /// Clear the WAL list in the faucet
@@ -501,9 +540,10 @@ impl SimpleFaucet {
             .prepare_gas_coin(total_amount + gas_cost, uuid, false)
             .await;
         match gas_coin_response {
-            GasCoinResponse::ValidGasCoin(coin_id) => {
+            GasCoinResponse::ValidGasCoin(coin_ref) => {
+                let coin_id = coin_ref.0;
                 let tx_data = self
-                    .build_pay_mgo_txn(coin_id, self.active_address, recipient, amounts, gas_cost)
+                    .build_pay_mgo_txn(coin_ref, self.active_address, recipient, amounts, gas_cost)
                     .await
                     .map_err(FaucetError::internal)?;
 
@@ -657,25 +697,24 @@ impl SimpleFaucet {
 
     async fn build_pay_mgo_txn(
         &self,
-        coin_id: ObjectID,
+        coin_ref: ObjectRef,
         signer: MgoAddress,
         recipient: MgoAddress,
         amounts: &[u64],
         budget: u64,
     ) -> Result<TransactionData, anyhow::Error> {
-        let recipients = vec![recipient; amounts.len()];
-        let client = self.wallet.get_client().await?;
-        client
-            .transaction_builder()
-            .pay_mgo(signer, vec![coin_id], recipients, amounts.to_vec(), budget)
-            .await
-            .map_err(|e| {
-                anyhow::anyhow!(
-                    "Failed to build PayMgo transaction for coin {:?}, with err {:?}",
-                    coin_id,
-                    e
-                )
-            })
+        // Use the exact version whose owner and balance we checked. The
+        // single input is the gas payment, with no other coins to merge.
+        let price = self.wallet.get_reference_gas_price().await?;
+        TransactionData::new_pay_mgo(
+            signer,
+            vec![],
+            vec![recipient; amounts.len()],
+            amounts.to_vec(),
+            coin_ref,
+            budget,
+            price,
+        )
     }
 
     async fn check_and_map_transfer_gas_result(
@@ -872,21 +911,8 @@ impl Faucet for SimpleFaucet {
 
         info!(uuid = ?id, ?recipient, ?digest, "PayMgo txn succeeded");
         let mut sent = Vec::with_capacity(coin_ids.len());
-        let coin_results =
-            futures::future::join_all(coin_ids.iter().map(|coin_id| self.get_coin(*coin_id))).await;
-        for (coin_id, res) in coin_ids.into_iter().zip(coin_results) {
-            let amount = if let Ok(Some((_, coin))) = res {
-                coin.value()
-            } else {
-                info!(
-                    ?recipient,
-                    ?coin_id,
-                    uuid = ?id,
-                    "Could not find coin after successful transaction, error: {:?}",
-                    &res,
-                );
-                0
-            };
+        let balances = self.read_receipt_amounts(&coin_ids).await;
+        for (coin_id, amount) in coin_ids.into_iter().zip(balances) {
             sent.push(CoinInfo {
                 transfer_tx_digest: digest,
                 amount,
@@ -964,6 +990,33 @@ pub async fn batch_gather(
     Ok(())
 }
 
+async fn run_batch_worker(
+    batch_clone: &Weak<SimpleFaucet>,
+    receiver: &mut Receiver<(Uuid, MgoAddress, Vec<u64>)>,
+    rx_batch_transfer_shutdown: &mut oneshot::Receiver<()>,
+) {
+    info!("Starting task to handle batch faucet requests.");
+    loop {
+        match batch_transfer_gases(batch_clone, receiver, rx_batch_transfer_shutdown).await {
+            Ok(response) => {
+                if response == TransactionDigest::ZERO {
+                    info!("Batch transfer incomplete due to faucet shutting down.");
+                    // A completed oneshot must never be polled again.
+                    return;
+                } else {
+                    info!(
+                        "Batch transfer completed with transaction digest: {:?}",
+                        response
+                    );
+                }
+            }
+            Err(err) => {
+                error!("{:?}", err);
+            }
+        }
+    }
+}
+
 // Function to process the batch send of the mcsp queue
 pub async fn batch_transfer_gases(
     weak_faucet: &Weak<SimpleFaucet>,
@@ -1019,7 +1072,7 @@ pub async fn batch_transfer_gases(
             .await;
 
         match gas_coin_response {
-            GasCoinResponse::ValidGasCoin(coin_id) => {
+            GasCoinResponse::ValidGasCoin((coin_id, _, _)) => {
                 let tx_data = faucet
                     .build_batch_pay_mgo_txn(
                         coin_id,
@@ -1097,6 +1150,50 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn test_batch_worker_stops_on_shutdown() {
+        let faucet = Weak::new();
+        // Keep the request sender alive so that only shutdown can win.
+        let (requests, mut receiver) = mpsc::channel(1);
+        let (signal, mut shutdown) = oneshot::channel();
+        signal.send(()).unwrap();
+        timeout(
+            Duration::from_secs(1),
+            run_batch_worker(&faucet, &mut receiver, &mut shutdown),
+        )
+        .await
+        .expect("worker polled a completed shutdown receiver");
+        drop(requests);
+
+        // Likewise, the closed request stream must terminate the worker
+        // without waiting for a shutdown signal.
+        let (requests, mut receiver) = mpsc::channel(1);
+        let (signal, mut shutdown) = oneshot::channel();
+        drop(requests);
+        timeout(
+            Duration::from_secs(1),
+            run_batch_worker(&faucet, &mut receiver, &mut shutdown),
+        )
+        .await
+        .expect("worker kept polling a closed request stream");
+        drop(signal);
+
+        // A request already in the queue can outlive the faucet.
+        let (requests, mut receiver) = mpsc::channel(1);
+        let (signal, mut shutdown) = oneshot::channel();
+        requests
+            .send((Uuid::new_v4(), MgoAddress::ZERO, vec![1]))
+            .await
+            .unwrap();
+        timeout(
+            Duration::from_secs(1),
+            run_batch_worker(&faucet, &mut receiver, &mut shutdown),
+        )
+        .await
+        .expect("worker waited for more requests after the faucet was dropped");
+        drop((requests, signal));
+    }
+
+    #[tokio::test]
     async fn simple_faucet_basic_interface_should_work() {
         telemetry_subscribers::init_for_testing();
         let test_cluster = TestClusterBuilder::new().build().await;
@@ -1144,6 +1241,83 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_checked_gas_and_receipt_reads() {
+        let cluster = TestClusterBuilder::new().build().await;
+        let tmp = tempfile::tempdir().unwrap();
+        let faucet = SimpleFaucet::new(
+            cluster.wallet,
+            &Registry::new(),
+            &tmp.path().join("faucet.wal"),
+            FaucetConfig::default(),
+        )
+        .await
+        .unwrap();
+        let sender = faucet.active_address;
+        let gas = faucet.wallet.gas_objects(sender).await.unwrap();
+        let ids: Vec<_> = gas.iter().take(2).map(|(_, obj)| obj.object_id).collect();
+        assert_eq!(ids.len(), 2);
+        let client = faucet.wallet.get_client().await.unwrap();
+        let options = MgoObjectDataOptions::new()
+            .with_type()
+            .with_owner()
+            .with_content();
+        let mut responses = client
+            .read_api()
+            .multi_get_object_with_options(ids.clone(), options)
+            .await
+            .unwrap();
+        let expected = vec![gas[0].0, gas[1].0];
+        assert_eq!(
+            SimpleFaucet::receipt_amounts(&ids, responses.clone()),
+            Some(expected.clone())
+        );
+        assert_eq!(faucet.try_receipt_batch(&ids).await, Some(expected.clone()));
+        assert_eq!(faucet.read_receipt_amounts(&ids).await, expected);
+        assert_eq!(faucet.read_receipt_amounts(&ids[..1]).await, expected[..1]);
+        assert!(faucet.read_receipt_amounts(&[]).await.is_empty());
+        responses.swap(0, 1);
+        assert!(SimpleFaucet::receipt_amounts(&ids, responses.clone()).is_none());
+        responses.swap(0, 1);
+        responses[1] = responses[0].clone();
+        assert!(SimpleFaucet::receipt_amounts(&ids, responses.clone()).is_none());
+        responses[1] = MgoObjectResponse::new(None, None);
+        assert!(SimpleFaucet::receipt_amounts(&ids, responses.clone()).is_none());
+        responses.pop();
+        assert!(SimpleFaucet::receipt_amounts(&ids, responses).is_none());
+        let mixed = [ids[0], ObjectID::random()];
+        assert_eq!(
+            faucet.read_receipt_amounts(&mixed).await,
+            vec![expected[0], 0]
+        );
+
+        let (_, reference) = faucet
+            .get_gas_coin_and_check_faucet_owner(ids[0])
+            .await
+            .unwrap()
+            .unwrap();
+        let recipient = MgoAddress::random_for_testing_only();
+        let amounts = vec![3, 7];
+        let budget = 200_000_000;
+        let original = client
+            .transaction_builder()
+            .pay_mgo(
+                sender,
+                vec![ids[0]],
+                vec![recipient; 2],
+                amounts.clone(),
+                budget,
+            )
+            .await
+            .unwrap();
+        let checked = faucet
+            .build_pay_mgo_txn(reference, sender, recipient, &amounts, budget)
+            .await
+            .unwrap();
+        assert_eq!(checked, original);
+        faucet.shutdown_batch_send_task();
+    }
+
+    #[tokio::test]
     async fn test_init_gas_queue() {
         let test_cluster = TestClusterBuilder::new().build().await;
         let address = test_cluster.get_address_0();
@@ -1176,7 +1350,7 @@ mod tests {
         );
     }
 
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_transfer_state() {
         let test_cluster = TestClusterBuilder::new().build().await;
         let address = test_cluster.get_address_0();
@@ -1198,18 +1372,31 @@ mod tests {
         .unwrap();
 
         let number_of_coins = gases.len();
-        let amounts = &vec![1; number_of_coins];
-        let _ = futures::future::join_all((0..30).map(|_| {
-            faucet.send(
-                Uuid::new_v4(),
-                MgoAddress::random_for_testing_only(),
-                amounts,
-            )
-        }))
-        .await
-        .into_iter()
-        .map(|res| res.unwrap())
-        .collect::<Vec<_>>();
+        // Release the entire burst together. A slow response must not keep
+        // the other requests from being polled on a single parent task.
+        const REQUESTS: usize = 30;
+        let start = Arc::new(tokio::sync::Barrier::new(REQUESTS));
+        let jobs = (0..REQUESTS).map(|_| {
+            let faucet = Arc::clone(&faucet);
+            let start = Arc::clone(&start);
+            let amounts = vec![1; number_of_coins];
+            let id = Uuid::new_v4();
+            let recipient = MgoAddress::random_for_testing_only();
+            tokio::spawn(async move {
+                start.wait().await;
+                faucet.send(id, recipient, &amounts).await
+            })
+        });
+        let results = futures::future::join_all(jobs).await;
+        let completed = results.iter().filter(|r| matches!(r, Ok(Ok(_)))).count();
+        assert_eq!(results.len(), REQUESTS);
+        for result in results {
+            result
+                .expect("transfer task failed")
+                .unwrap_or_else(|error| {
+                    panic!("only {completed}/{REQUESTS} transfers succeeded: {error:?}")
+                });
+        }
 
         // After all transfer requests settle, we still have the original candidates gas in queue.
         let available = faucet.metrics.total_available_coins.get();
@@ -1465,14 +1652,15 @@ mod tests {
         let faucet_address = faucet.active_address;
         let uuid = Uuid::new_v4();
 
-        let GasCoinResponse::ValidGasCoin(coin_id) =
+        let GasCoinResponse::ValidGasCoin(coin_ref) =
             faucet.prepare_gas_coin(100, uuid, false).await
         else {
             panic!("prepare_gas_coin did not give a valid coin.")
         };
 
+        let coin_id = coin_ref.0;
         let tx_data = faucet
-            .build_pay_mgo_txn(coin_id, faucet_address, recipient, &[100], 200_000_000)
+            .build_pay_mgo_txn(coin_ref, faucet_address, recipient, &[100], 200_000_000)
             .await
             .map_err(FaucetError::internal)
             .unwrap();
@@ -1751,14 +1939,15 @@ mod tests {
         let faucet_address = faucet.active_address;
         let uuid = Uuid::new_v4();
 
-        let GasCoinResponse::ValidGasCoin(coin_id) =
+        let GasCoinResponse::ValidGasCoin(coin_ref) =
             faucet.prepare_gas_coin(100, uuid, false).await
         else {
             panic!("prepare_gas_coin did not give a valid coin.")
         };
 
+        let coin_id = coin_ref.0;
         let tx_data = faucet
-            .build_pay_mgo_txn(coin_id, faucet_address, recipient, &[100], 200_000_000)
+            .build_pay_mgo_txn(coin_ref, faucet_address, recipient, &[100], 200_000_000)
             .await
             .map_err(FaucetError::internal)
             .unwrap();
